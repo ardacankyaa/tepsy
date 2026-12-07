@@ -1,4 +1,9 @@
-# TEPSY
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/logo-dark.png">
+    <img src="public/brand/logo.png" width="248" height="100" alt="TEPSY">
+  </picture>
+</h1>
 
 [English](README.md) · **Türkçe**
 
