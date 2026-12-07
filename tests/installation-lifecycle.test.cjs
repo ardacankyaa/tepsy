@@ -218,3 +218,44 @@ test("owned server reuse requires matching PID, bind address and numeric port me
     fs.writeFileSync(record, JSON.stringify({ pid: 100, host: "127.0.0.1", port: 3100 }));
     assert.equal(runtimeMatches(root, 100, requested), true);
   }));
+
+test("transient Windows contention on the lock directory does not fail a finished installation", async () =>
+  temporary(async (root) => {
+    // On Windows, rmdir reports EPERM or EBUSY while another starting process briefly holds the
+    // lock directory open; a concurrent second START.bat must not turn that into a failure.
+    const original = fs.rmdirSync;
+    let contended = 0;
+    fs.rmdirSync = (target, ...rest) => {
+      if (path.basename(target) === "installation.lock" && contended < 2) {
+        contended++;
+        throw Object.assign(new Error("operation not permitted, rmdir"), {
+          code: contended === 1 ? "EPERM" : "EBUSY",
+        });
+      }
+      return original(target, ...rest);
+    };
+    try {
+      assert.equal(await withInstallationLock(root, async () => "installed"), "installed");
+    } finally {
+      fs.rmdirSync = original;
+    }
+    assert.equal(contended, 2);
+    assert.equal(fs.existsSync(path.join(root, ".tepsy", "installation.lock")), false);
+  }));
+test("a persistent lock removal error is still reported", async () =>
+  temporary(async (root) => {
+    const original = fs.rmdirSync;
+    fs.rmdirSync = (target, ...rest) => {
+      if (path.basename(target) === "installation.lock")
+        throw Object.assign(new Error("operation not permitted, rmdir"), { code: "EPERM" });
+      return original(target, ...rest);
+    };
+    try {
+      await assert.rejects(
+        withInstallationLock(root, async () => {}),
+        { code: "EPERM" }
+      );
+    } finally {
+      fs.rmdirSync = original;
+    }
+  }));

@@ -48,6 +48,19 @@ function isAlive(pid) {
     return error.code !== "ESRCH";
   }
 }
+// Windows reports EPERM or EBUSY while another process briefly holds the directory open.
+const CONTENDED = new Set(["EPERM", "EBUSY"]);
+function removeLockDirectory(lock) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.rmdirSync(lock);
+      return;
+    } catch (error) {
+      if (!CONTENDED.has(error.code) || attempt >= 20) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
 function reclaimLock(lock) {
   let files;
   try {
@@ -72,7 +85,8 @@ function reclaimLock(lock) {
     if (!files.length && Date.now() - fs.statSync(lock).mtimeMs < 5000) return;
     fs.rmdirSync(lock);
   } catch (error) {
-    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+    // A contended directory is retried by the caller's acquisition loop.
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST", ...CONTENDED].includes(error.code)) throw error;
   }
 }
 async function withInstallationLock(app, operation, { timeoutMs = 600000 } = {}) {
@@ -113,7 +127,7 @@ async function withInstallationLock(app, operation, { timeoutMs = 600000 } = {})
     () => {
       fs.rmSync(owner, { force: true });
       try {
-        fs.rmdirSync(lock);
+        removeLockDirectory(lock);
       } catch (error) {
         if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
         reclaimLock(lock);

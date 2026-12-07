@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.1.3 — December 2026
 
 - Security: updated Next.js to 16.5.0 (cache, cookie-header, image-optimization and response-injection advisories fixed in 16.4.5 and later) and Engine.IO to 6.6.13 (GHSA-v775-f652-7rv6 and GHSA-c8pq-854x-25q2 denial of service). Pinned patched versions of ws (8.23.1), cross-spawn (7.1.2) and effect (3.22.6), and updated ESLint to 10.16.0 for minimatch. `npm audit` reports no known vulnerabilities. Update existing installations.
+- Starting TEPSY twice at the same time on Windows no longer fails with `EPERM` while the installation lock is released; the second start now opens the running TEPSY.
 - Added `llms.txt` for AI assistants and a Turkish overview (`README.tr.md`).
 
 ## 1.1.2 — October 2026
