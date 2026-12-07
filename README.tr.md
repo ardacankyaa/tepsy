@@ -1,0 +1,53 @@
+# TEPSY
+
+[English](README.md) · **Türkçe**
+
+Yerel ağda çalışan restoran yönetimi: **masalar → siparişler → mutfak → ödeme**.
+
+Tek bir Node.js sunucusu ve tek bir SQLite veritabanı. Personel aynı ağdaki tarayıcılardan çalışır, müşteriler masadaki QR kodu okutarak sipariş verir. Bulut hizmeti, abonelik ya da internet bağlantısı gerekmez. Arayüz Türkçe ve İngilizce, açık ve koyu temalıdır.
+
+| Personel kat planı ve masa hesabı                                              | Müşteri QR menüsü                                      |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| ![Masa durumları ve sipariş ile kat planı](docs/assets/screenshots/workspace.png) | ![Mobil QR menü](docs/assets/screenshots/qr-menu.png) |
+
+## Hızlı başlangıç
+
+[Node.js 24+](https://nodejs.org/) ve [Python 3.8+](https://www.python.org/) gerekir. Desteklenen tarayıcılar: Chrome 111+, Firefox 128+ ve Safari 16.4+.
+
+Windows'ta [START.bat](START.bat) dosyasına çift tıkla. Gerekirse kurulumu yapar, TEPSY'yi başlatır, tarayıcıyı açar ve aynı Wi-Fi'deki diğer cihazlar için adresleri gösterir. Kullanım sırasında sunucu bilgisayarı açık kalmalı. Proje dosyaları değiştiğinde `START.bat`'ı yeniden çalıştırman yeterli; restoran verileri ve ayarlar korunur.
+
+```sh
+npm run demo          # Demoyu dene
+npm run setup         # Kendi restoranını kur
+npm run start:local   # Sunucuyu başlat
+npm run stop:local    # Sunucuyu durdur
+```
+
+Demo girişi: kod `DEMO01`, sahip şifresi `TepsyDemo123!`, personel PIN'i `1234`.
+
+Giriş ekranında **Şifremi unuttum** ve **Yeni restoran oluştur** seçenekleri vardır. Ayrıntılar: [hesap kurtarma ve bağımsız restoranlar](docs/OPERATIONS.md#account-recovery-and-independent-restaurants).
+
+## Özellikler
+
+| Alan     | Ayrıntı                                                                   |
+| -------- | ------------------------------------------------------------------------- |
+| Salon    | Bölümler, düzenlenebilir kat planı, canlı masa durumu                     |
+| Sipariş  | Personel ve QR siparişi, garson onayı, mutfak akışı                       |
+| Ödeme    | Nakit/kart, bölünmüş ödeme, fiş, indirim, kayıtlı iade                    |
+| İşletme  | Kasa vardiyaları, raporlar, işlem geçmişi, tam kurtarma yedekleri         |
+| Menü     | Ürün fotoğrafları, işletme logosu, para birimi ayarı                      |
+| Erişim   | Sahip/personel rolleri, hatırlanan cihazlar, oturum yönetimi              |
+
+Kart ödemeleri ve iadeler kayıt amaçlıdır; TEPSY banka işlemi başlatmaz veya onaylamaz.
+
+## Teknoloji
+
+**Next.js 16 · React 19 · Tailwind CSS · Socket.IO · Prisma 7 · SQLite**
+
+## Belgeler
+
+Belgeler İngilizcedir: [mimari](docs/ARCHITECTURE.md) · [işletim](docs/OPERATIONS.md) · [testler](tests/README.md) · [güvenlik](SECURITY.md)
+
+## Lisans
+
+Telif hakkı (c) 2026 Arda Çankaya ve TEPSY katkıda bulunanları. [MIT](LICENSE) lisansı ile lisanslanmıştır. Yazılımın kopyalarını veya önemli bölümlerini dağıtırken [LICENSE](LICENSE) dosyasındaki telif ve izin bildirimini koru. Ticari kullanım MIT lisansı kapsamında serbesttir.

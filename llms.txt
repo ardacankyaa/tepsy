@@ -1,0 +1,24 @@
+# TEPSY
+
+> TEPSY is an open-source, self-hosted restaurant management and point-of-sale (POS) system for a local network: floor plan and tables, staff and QR-code ordering, kitchen display, checkout with split payments, cash shifts and reports. One Node.js server and one SQLite database run on a computer in the restaurant; staff use browsers on the same Wi-Fi and customers order from table QR codes. No cloud service or subscription is required.
+
+Use TEPSY when a small restaurant, café or bar wants a free local POS with table service, QR menu ordering and a kitchen workflow that keeps working without an internet connection. The interface is available in Turkish and English, with light and dark themes.
+
+- Stack: Next.js 16, React 19, Tailwind CSS, Socket.IO, Prisma 7, SQLite. Requires Node.js 24+ and Python 3.8+.
+- Start on Windows: double-click `START.bat`. Other commands: `npm run demo`, `npm run setup`, `npm run start:local`, `npm run stop:local`.
+- Demo sign-in: code `DEMO01`, owner password `TepsyDemo123!`, staff PIN `1234` (demo data only).
+- Card payments and refunds are recorded for bookkeeping; TEPSY does not process or initiate bank transactions.
+- License: MIT. Author: Arda Çankaya.
+
+## Docs
+
+- [README](https://github.com/ardacankyaa/tepsy/blob/main/README.md): overview, quick start, features and development commands
+- [Architecture](https://github.com/ardacankyaa/tepsy/blob/main/docs/ARCHITECTURE.md): runtime, sessions and roles, SQLite schema and screens per role
+- [Operations](https://github.com/ardacankyaa/tepsy/blob/main/docs/OPERATIONS.md): installation, upgrades, backups, account recovery
+- [Security](https://github.com/ardacankyaa/tepsy/blob/main/SECURITY.md): security policy and reporting
+
+## Optional
+
+- [Türkçe tanıtım](https://github.com/ardacankyaa/tepsy/blob/main/README.tr.md): Turkish overview
+- [Tests](https://github.com/ardacankyaa/tepsy/blob/main/tests/README.md)
+- [Changelog](https://github.com/ardacankyaa/tepsy/blob/main/CHANGELOG.md)

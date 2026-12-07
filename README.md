@@ -1,5 +1,7 @@
 # TEPSY
 
+**English** · [Türkçe](README.tr.md)
+
 Local restaurant management: **tables → orders → kitchen → checkout**.
 
 One Node.js server, one SQLite database. Staff use browsers on the local network; customers scan table QR codes. Turkish/English, light/dark themes, responsive layouts.
