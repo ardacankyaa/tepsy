@@ -95,7 +95,7 @@ installed restaurants automatically (see [Database Upgrade](docs/OPERATIONS.md#d
 
 ## Documentation
 
-[Architecture](docs/ARCHITECTURE.md) · [Operations](docs/OPERATIONS.md) · [Tests](tests/README.md) · [Security](SECURITY.md)
+[Architecture](docs/ARCHITECTURE.md) · [Operations](docs/OPERATIONS.md) · [Tests](tests/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## License
 

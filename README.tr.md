@@ -6,8 +6,8 @@ Yerel ağda çalışan restoran yönetimi: **masalar → siparişler → mutfak 
 
 Tek bir Node.js sunucusu ve tek bir SQLite veritabanı. Personel aynı ağdaki tarayıcılardan çalışır, müşteriler masadaki QR kodu okutarak sipariş verir. Bulut hizmeti, abonelik ya da internet bağlantısı gerekmez. Arayüz Türkçe ve İngilizce, açık ve koyu temalıdır.
 
-| Personel kat planı ve masa hesabı                                              | Müşteri QR menüsü                                      |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Personel kat planı ve masa hesabı                                                 | Müşteri QR menüsü                                     |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | ![Masa durumları ve sipariş ile kat planı](docs/assets/screenshots/workspace.png) | ![Mobil QR menü](docs/assets/screenshots/qr-menu.png) |
 
 ## Hızlı başlangıç
@@ -29,14 +29,14 @@ Giriş ekranında **Şifremi unuttum** ve **Yeni restoran oluştur** seçenekler
 
 ## Özellikler
 
-| Alan     | Ayrıntı                                                                   |
-| -------- | ------------------------------------------------------------------------- |
-| Salon    | Bölümler, düzenlenebilir kat planı, canlı masa durumu                     |
-| Sipariş  | Personel ve QR siparişi, garson onayı, mutfak akışı                       |
-| Ödeme    | Nakit/kart, bölünmüş ödeme, fiş, indirim, kayıtlı iade                    |
-| İşletme  | Kasa vardiyaları, raporlar, işlem geçmişi, tam kurtarma yedekleri         |
-| Menü     | Ürün fotoğrafları, işletme logosu, para birimi ayarı                      |
-| Erişim   | Sahip/personel rolleri, hatırlanan cihazlar, oturum yönetimi              |
+| Alan    | Ayrıntı                                                           |
+| ------- | ----------------------------------------------------------------- |
+| Salon   | Bölümler, düzenlenebilir kat planı, canlı masa durumu             |
+| Sipariş | Personel ve QR siparişi, garson onayı, mutfak akışı               |
+| Ödeme   | Nakit/kart, bölünmüş ödeme, fiş, indirim, kayıtlı iade            |
+| İşletme | Kasa vardiyaları, raporlar, işlem geçmişi, tam kurtarma yedekleri |
+| Menü    | Ürün fotoğrafları, işletme logosu, para birimi ayarı              |
+| Erişim  | Sahip/personel rolleri, hatırlanan cihazlar, oturum yönetimi      |
 
 Kart ödemeleri ve iadeler kayıt amaçlıdır; TEPSY banka işlemi başlatmaz veya onaylamaz.
 
@@ -46,7 +46,7 @@ Kart ödemeleri ve iadeler kayıt amaçlıdır; TEPSY banka işlemi başlatmaz v
 
 ## Belgeler
 
-Belgeler İngilizcedir: [mimari](docs/ARCHITECTURE.md) · [işletim](docs/OPERATIONS.md) · [testler](tests/README.md) · [güvenlik](SECURITY.md)
+Belgeler İngilizcedir: [mimari](docs/ARCHITECTURE.md) · [işletim](docs/OPERATIONS.md) · [testler](tests/README.md) · [güvenlik](SECURITY.md) · [katkı](CONTRIBUTING.md) · [davranış kuralları](CODE_OF_CONDUCT.md)
 
 ## Lisans
 
