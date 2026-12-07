@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Security: updated Next.js to 16.5.0 (cache, cookie-header, image-optimization and response-injection advisories fixed in 16.4.5 and later) and Engine.IO to 6.6.13 (GHSA-v775-f652-7rv6 and GHSA-c8pq-854x-25q2 denial of service). Pinned patched versions of ws (8.23.1), cross-spawn (7.1.2) and effect (3.22.6), and updated ESLint to 10.16.0 for minimatch. `npm audit` reports no known vulnerabilities. Update existing installations.
+- Added `llms.txt` for AI assistants and a Turkish overview (`README.tr.md`).
+
 ## 1.1.2 — October 2026
 
 - Security: the per-account sign-in lockout added in 1.1.1 could be used to lock people out. Wrong restaurant codes counted toward an account, and a locked account refused every device, even with the correct password. Because the restaurant code is shown publicly, anyone who could reach TEPSY could keep the owner or a staff member from signing in with a few requests; only a restart cleared it. A wrong restaurant code now counts only against that device's attempt limit. A locked account refuses only the devices that entered a wrong password or PIN for it, so other devices and the server computer itself can still sign in, while guessing from many addresses stays slowed (one guess per new address while locked; an IPv6 /64 counts as one address). Owner recovery, owner password changes and staff PIN resets clear the lockout, and restarting TEPSY clears all sign-in limits. Update existing installations promptly.
