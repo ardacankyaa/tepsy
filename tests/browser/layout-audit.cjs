@@ -129,10 +129,27 @@ const { measureLayout } = require("./layout-measure.cjs");
   );
   const findings = [],
     scenes = [];
+  // A busy runner can still be applying the previous width (stale media queries, resize observers)
+  // after a fixed pause. Measure until two consecutive frames agree, so only the settled layout is
+  // judged; a real collision or clipping is the same in every frame and is still reported.
+  async function settledIssues(timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    let previous = await page.evaluate(measureLayout);
+    for (;;) {
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+      const current = await page.evaluate(measureLayout);
+      if (JSON.stringify(current) === JSON.stringify(previous) || Date.now() >= deadline)
+        return current;
+      previous = current;
+    }
+  }
   async function scan(name, width) {
     await page.setViewportSize({ width, height: width === 768 ? 1024 : 900 });
+    await page.waitForFunction((expected) => window.innerWidth === expected, width);
     await page.waitForTimeout(65);
-    const issues = await page.evaluate(measureLayout);
+    const issues = await settledIssues();
     scenes.push({ name, width, issues: issues.length });
     if (
       !issues.length &&
