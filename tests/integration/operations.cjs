@@ -205,7 +205,10 @@ async function runOperationsChecks({
     const names = await page.getByRole("button").allTextContents();
     assert.ok(names.length > 0);
     // Inspect the hydrated DOM before selecting the live table and add controls.
-    await page.getByLabel("Salon bölümü", { exact: true }).selectOption("Recovery");
+    // React streams a hidden copy first; the role query sees only the rendered control.
+    await page
+      .getByRole("combobox", { name: "Salon bölümü", exact: true })
+      .selectOption("Recovery");
     await page.getByRole("button", { name: "Liste", exact: true }).click();
     await page.getByRole("button").filter({ hasText: "Recovery 01" }).first().click();
     const productButtons = await page.getByRole("button").allTextContents();
@@ -363,7 +366,12 @@ async function runOperationsChecks({
     });
     const opening = await currentDb.cashShift.findUnique({ where: { id: shift.id } });
     const expected =
-      Number(opening.openingCash) + payments.reduce((n, p) => n + Number(p.amountPaid), 0) - 60;
+      Math.round(
+        (Number(opening.openingCash) +
+          payments.reduce((n, p) => n + Number(p.amountPaid), 0) -
+          60) *
+          100
+      ) / 100;
     const closed = expectStatus(
       await api("/api/pos/shift", {
         method: "PATCH",

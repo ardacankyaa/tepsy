@@ -1299,6 +1299,10 @@
 .service-order-lines-readonly .service-line-price {
   font-size: 12px;
 }
+.service-sent-deliver {
+  width: 100%;
+  margin-top: 6px;
+}
 .service-sent-note {
   margin-top: 4px !important;
   padding: 6px 8px;

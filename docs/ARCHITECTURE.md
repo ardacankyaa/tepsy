@@ -42,6 +42,19 @@ recovery and local-only routes trust the address only with that proof
 
 Staff orders enter `PENDING`. QR orders enter `AWAITING_WAITER_APPROVAL` first. Preparation: `PREPARING` → `READY` → `DELIVERED` → `PAID`. The server validates quantities, availability and current prices.
 
+The kitchen reads `GET /api/orders?activeOnly=true&queue=kitchen`: oldest first, plus
+orders already `PAID` whose items are not ready yet (created within the last hour).
+Such an order stays `PAID`; `paidTicketStatus` carries its preparation state, derived
+from the items, and only its items change. Other screens use plain `activeOnly=true`.
+Becoming ready emits `order:ready`, which notifies waiters and administrators.
+
+A full payment from POS sends `expectedBalance`. The server compares it with the
+current balance inside the payment transaction and answers 409 `balance-changed`
+without recording anything when they differ. It is not part of the replay
+fingerprint. Discounts belong to the whole account: orders added after the first
+discounted payment receive the remaining share, while a different rate is refused.
+Settling or cancelling the last open order resolves the table's open `BILL` requests.
+
 Socket.IO refreshes staff screens in real-time. Guests poll token-scoped status. Order and payment request keys protect retries.
 
 POS additions always use the keyed order POST route, even when the table already

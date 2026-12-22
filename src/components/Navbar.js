@@ -295,7 +295,7 @@ function Navigation({ pathname }) {
               const next = event.target.checked;
               setSound(next);
               localStorage.setItem("soundEnabled", String(next));
-              if (next) soundEngine.playReady();
+              if (next) soundEngine.afterUpdate(() => soundEngine.playReady());
             }}
           />
         </label>

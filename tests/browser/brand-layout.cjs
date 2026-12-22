@@ -108,9 +108,13 @@ async function checkIdentity(page, route, width, hasLogo) {
         if (await brand.count()) {
           assert.equal(await brand.locator("img").getAttribute("src"), "/brand/logo.png");
           assert.equal(await brand.locator("strong,.nav-brand-mark").count(), 0);
-          const logo = await brand.locator("img").boundingBox(),
-            name = await brand.locator(".nav-brand-restaurant").boundingBox();
-          assert(name.y >= logo.y + logo.height - 1, "restaurant must be below logo");
+          // One measurement for both: the phone menu still slides while it opens.
+          const gap = await brand.evaluate(
+            (element) =>
+              element.querySelector(".nav-brand-restaurant").getBoundingClientRect().top -
+              element.querySelector("img").getBoundingClientRect().bottom
+          );
+          assert(gap >= -1, "restaurant must be below logo");
         }
         assert(
           await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),

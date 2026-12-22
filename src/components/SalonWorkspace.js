@@ -251,6 +251,7 @@ export default function SalonWorkspace({ editorMode = false }) {
       "floorplan:canvas_update",
     ];
     events.forEach((eventName) => socket.on(eventName, handleUpdate));
+    if (socket.connected) handleUpdate();
     window.addEventListener("service-requests:changed", handleUpdate);
     return () => {
       handleUpdate.dispose();

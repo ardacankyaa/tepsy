@@ -60,7 +60,7 @@ let browser;
     .getByText("Sipariş hazır. Garson tarafından teslim alınabilir.", { exact: true })
     .waitFor();
   assert.equal(await page.locator(".kds-delivered-action:visible").count(), 0);
-  await page.route("**/api/orders?activeOnly=true", (route) =>
+  await page.route("**/api/orders?activeOnly=true*", (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify([

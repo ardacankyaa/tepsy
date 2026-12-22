@@ -21,6 +21,11 @@ import {
   preferOrderItemNameSnapshots,
   withOrderIdempotencyLock,
 } from "@/lib/order-idempotency-server.mjs";
+import {
+  PAID_TICKET_WINDOW_MS,
+  paidTicketKitchenStatus,
+  UNFINISHED_ITEM_STATUSES,
+} from "@/lib/order-workflow.mjs";
 
 const ACTIVE_ORDER_STATUSES = ["PENDING", "PREPARING", "READY", "DELIVERED"];
 const ORDER_RESPONSE_INCLUDE = {
@@ -39,6 +44,8 @@ export async function GET(req) {
     const tableId = searchParams.get("tableId");
     const status = searchParams.get("status");
     const activeOnly = searchParams.get("activeOnly") === "true";
+    // The kitchen queue is oldest first and keeps paid tickets that are not cooked yet.
+    const kitchenQueue = activeOnly && !status && searchParams.get("queue") === "kitchen";
 
     if (status === "AWAITING_WAITER_APPROVAL") {
       return NextResponse.json([]);
@@ -49,6 +56,15 @@ export async function GET(req) {
 
     if (status) {
       where.status = status;
+    } else if (kitchenQueue) {
+      where.OR = [
+        { status: { in: ACTIVE_ORDER_STATUSES } },
+        {
+          status: "PAID",
+          createdAt: { gte: new Date(Date.now() - PAID_TICKET_WINDOW_MS) },
+          items: { some: { status: { in: UNFINISHED_ITEM_STATUSES } } },
+        },
+      ];
     } else if (activeOnly) {
       where.status = { in: ACTIVE_ORDER_STATUSES };
     } else {
@@ -62,7 +78,9 @@ export async function GET(req) {
     const orders = await prisma.order.findMany({
       where,
       ...(shouldPage ? orderListPage(searchParams) : {}),
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: kitchenQueue
+        ? [{ createdAt: "asc" }, { id: "asc" }]
+        : [{ createdAt: "desc" }, { id: "desc" }],
       include: {
         table: {
           select: { id: true, tableNumber: true, section: true },
@@ -78,7 +96,12 @@ export async function GET(req) {
       },
     });
 
-    return NextResponse.json(orders.map(preferOrderItemNameSnapshots));
+    const rows = orders.map(preferOrderItemNameSnapshots);
+    return NextResponse.json(
+      kitchenQueue
+        ? rows.map((order) => ({ ...order, paidTicketStatus: paidTicketKitchenStatus(order) }))
+        : rows
+    );
   } catch (error) {
     console.error("GET /api/orders error:", error);
     return NextResponse.json({ error: "Siparişler alınamadı" }, { status: 500 });

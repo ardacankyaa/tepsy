@@ -12,6 +12,7 @@ import {
   restoreOrderAttempt,
   restoreOrCreateOrderAttempt,
 } from "@/lib/order-idempotency.mjs";
+import { staffErrorMessage } from "@/lib/staff-error-messages.mjs";
 import FloorPlanView from "@/components/FloorPlanView";
 import MenuPhoto from "@/components/ui/MenuPhoto";
 import { Dialog, PageControls, ScrollPanel, usePages } from "@/components/ui/Workspace";
@@ -42,6 +43,8 @@ function OrderCart({
   onNoteChange,
   onSubmit,
   onUpdateQuantity,
+  deliveringOrderId,
+  onMarkDelivered,
   orderAttempt,
   orderAttemptReady,
   t,
@@ -135,6 +138,17 @@ function OrderCart({
                     <p className="service-sent-note">
                       <strong>{isTr ? "Not" : "Note"}:</strong> {order.notes}
                     </p>
+                  )}
+                  {order.status === "READY" && (
+                    <button
+                      type="button"
+                      onClick={() => onMarkDelivered(order.id)}
+                      disabled={Boolean(deliveringOrderId)}
+                      className="service-button service-button-positive service-sent-deliver"
+                    >
+                      <Check aria-hidden="true" />
+                      {isTr ? "Teslim edildi olarak işaretle" : "Mark delivered"}
+                    </button>
                   )}
                 </div>
               );
@@ -286,6 +300,7 @@ export default function TableOrderPage() {
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [pendingTableId, setPendingTableId] = useState("");
+  const [deliveringOrderId, setDeliveringOrderId] = useState("");
   const loadRequestRef = useRef(0);
   const notificationTimeoutRef = useRef(null);
   const orderAttemptStorageKey = `tepsy:order-attempt:staff:${tableId}`;
@@ -299,8 +314,8 @@ export default function TableOrderPage() {
   }, []);
 
   const loadData = useCallback(async () => {
+    // Live refreshes keep the current products on screen; only the first load shows a wait.
     const requestId = ++loadRequestRef.current;
-    setDataLoading(true);
     try {
       const [tableRes, catRes, itemsRes, ordersRes, elementsRes] = await Promise.all([
         fetch("/api/tables", { cache: "no-store" }),
@@ -389,7 +404,10 @@ export default function TableOrderPage() {
   useEffect(() => {
     setIsConnected(Boolean(socket?.connected));
     if (!socket) return;
-    const handleConnect = () => setIsConnected(true);
+    const handleConnect = () => {
+      setIsConnected(true);
+      loadData();
+    };
     const handleDisconnect = () => setIsConnected(false);
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
@@ -399,7 +417,6 @@ export default function TableOrderPage() {
       if (order.tableId === tableId) {
         loadData();
         if (order.status === "READY") {
-          soundEngine.playReady();
           showNotification(`🎉 ${t("readyAction")}`);
         }
       }
@@ -409,6 +426,9 @@ export default function TableOrderPage() {
     socket.on("table:update", handleUpdate);
     socket.on("payment:completed", handleUpdate);
     socket.on("floor-elements:update", handleUpdate);
+    socket.on("menu:update", handleUpdate);
+    // Changes may have been sent before these listeners were attached.
+    if (socket.connected) loadData();
     return () => {
       socket.off("connect", handleConnect);
       socket.off("disconnect", handleDisconnect);
@@ -417,6 +437,7 @@ export default function TableOrderPage() {
       socket.off("table:update", handleUpdate);
       socket.off("payment:completed", handleUpdate);
       socket.off("floor-elements:update", handleUpdate);
+      socket.off("menu:update", handleUpdate);
     };
   }, [socket, tableId, loadData, showNotification, t]);
 
@@ -566,8 +587,8 @@ export default function TableOrderPage() {
       orderAttemptRef.current = null;
       setOrderAttempt(null);
       clearDraft();
-      soundEngine.playNewOrder();
       showNotification(t("orderSent"));
+      soundEngine.afterUpdate(() => soundEngine.playNewOrder());
       setCartOpen(false);
       await loadData();
     } catch (error) {
@@ -598,14 +619,41 @@ export default function TableOrderPage() {
       });
       if (!response.ok) throw new Error(`Bill request failed with status ${response.status}`);
       setBillRequested(true);
-      soundEngine.playBillRequested();
       showNotification(t("billReqSent"));
+      soundEngine.afterUpdate(() => soundEngine.playBillRequested());
     } catch (error) {
       console.error(error);
       showNotification(
         isTr ? "Hesap talebi gönderilemedi." : "Bill request could not be sent.",
         "error"
       );
+    }
+  };
+
+  const markDelivered = async (orderId) => {
+    if (deliveringOrderId) return;
+    setDeliveringOrderId(orderId);
+    try {
+      const response = await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "DELIVERED" }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(staffErrorMessage(result, lang) || "");
+      }
+      showNotification(isTr ? "Sipariş teslim edildi." : "Order delivered.");
+    } catch (error) {
+      console.error("Order could not be marked delivered:", error);
+      showNotification(
+        (!(error instanceof TypeError) && error.message) ||
+          (isTr ? "Teslim bilgisi kaydedilemedi." : "Delivery could not be saved."),
+        "error"
+      );
+    } finally {
+      setDeliveringOrderId("");
+      await loadData();
     }
   };
 
@@ -623,6 +671,8 @@ export default function TableOrderPage() {
     onNoteChange: setOrderNotes,
     onSubmit: submitOrder,
     onUpdateQuantity: updateQuantity,
+    deliveringOrderId,
+    onMarkDelivered: markDelivered,
     t,
   };
 

@@ -54,11 +54,13 @@ For focused fixtures, start a local server (`npm run dev`) and run:
 npm run test:ui -- pos-theme
 ```
 
-Without a group, `npm run test:ui` runs all groups. Current groups: `theme`, `editor`, `interactions`, `payments`, `supplement`, `reset`, `pos-floorplan`, `pos-theme`, `workflow-fixes`, `cart-layout`, `qr-menu`, `qr-management`, `layout-audit`, `split-payments`, `menu-photos`, `responsive`, `device-ux`, `final-layout`, `brand-layout`, `theme-audit`, `locale-icon`, `mobile-onboarding`, `devices-printing`, `realtime-recovery`, `currency-save`.
+Without a group, `npm run test:ui` runs all groups. Current groups: `theme`, `editor`, `interactions`, `payments`, `supplement`, `reset`, `pos-floorplan`, `pos-theme`, `workflow-fixes`, `service-flow`, `cart-layout`, `qr-menu`, `qr-management`, `layout-audit`, `split-payments`, `menu-photos`, `responsive`, `device-ux`, `final-layout`, `brand-layout`, `theme-audit`, `locale-icon`, `mobile-onboarding`, `devices-printing`, `realtime-recovery`, `currency-save`.
 
 The old standalone smoke/UI snippets were superseded by isolated integration. Demo seeding is tested on a separate QA database and refuses the configured restaurant database.
 
 `workflow-fixes` checks language persistence, owner-only administrator controls, round table labels, service notifications and receipt prices on mobile and print layouts. Integration also verifies the real QR call → waiter approval → checkout flow.
+
+`service-flow` checks a ticket paid before cooking on the kitchen screen, waiter delivery without losing the product list, decimal commas in the drawer count, the changed-balance warning and bill preview totals. Integration repeats the payment, kitchen, discount and floor plan rules against the real server.
 
 `cart-layout` checks staff/QR cart prices and quantity controls at 320–1440px, plus centered square and round table names.
 

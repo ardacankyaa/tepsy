@@ -11,6 +11,7 @@ const checks = [
   "pos-floorplan",
   "pos-theme",
   "workflow-fixes",
+  "service-flow",
   "cart-layout",
   "qr-menu",
   "qr-management",

@@ -21,6 +21,7 @@ const source = (
 const NextResponse = { json: (body, options = {}) => ({ body, status: options.status ?? 200 }) };
 // Role checks are covered by the route access tests; these cases exercise resolution.
 const allowWaiter = async () => ({ session: { userId: "waiter-1", role: "WAITER" } });
+const OPEN_ORDER_STATUSES = new Set(["PENDING", "PREPARING", "READY", "DELIVERED"]);
 const loadPatch = (prisma, io) =>
   new Function(
     "NextResponse",
@@ -28,8 +29,9 @@ const loadPatch = (prisma, io) =>
     "global",
     "requireStaffRole",
     "readRequestJson",
+    "OPEN_ORDER_STATUSES",
     `${source}\nreturn PATCH;`
-  )(NextResponse, prisma, { io }, allowWaiter, readRequestJson);
+  )(NextResponse, prisma, { io }, allowWaiter, readRequestJson, OPEN_ORDER_STATUSES);
 
 for (const type of ["BILL", "WAITER"]) {
   test(`${type} resolution updates the correct table and notifies checkout only for a bill`, async () => {
@@ -50,6 +52,7 @@ for (const type of ["BILL", "WAITER"]) {
           return { count: 1 };
         },
       },
+      order: { count: async () => 1 },
       $transaction: async (work) => work(prisma),
     };
     const room = {
@@ -78,6 +81,36 @@ for (const type of ["BILL", "WAITER"]) {
     );
   });
 }
+
+test("a bill call without an open order closes without marking the table for checkout", async () => {
+  const events = [];
+  const prisma = {
+    serviceRequest: {
+      findUnique: async () => ({
+        id: "call-1",
+        tableId: "table-1",
+        type: "BILL",
+        status: "OPEN",
+        table: { tableNumber: "Bahçe 1", isArchived: false },
+      }),
+      updateMany: async () => ({ count: 1 }),
+    },
+    order: { count: async () => 0 },
+    table: { updateMany: async () => assert.fail("an empty table has no bill to collect") },
+    $transaction: async (work) => work(prisma),
+  };
+  const PATCH = loadPatch(prisma, {
+    to() {
+      return this;
+    },
+    emit: (name) => events.push(name),
+  });
+  assert.equal(
+    (await PATCH({ json: async () => ({ id: "call-1", action: "RESOLVE" }) })).status,
+    200
+  );
+  assert.deepEqual(events, ["service:resolved"]);
+});
 
 test("a previously resolved bill cannot change the table or emit another notification", async () => {
   const prisma = {

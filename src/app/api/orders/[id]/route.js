@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
+import { announceClosedBillRequests, closeBillRequests } from "@/lib/bill-requests.mjs";
 import { readRequestJson } from "@/lib/request-json.mjs";
 import prisma from "@/lib/db";
 import { recordAudit } from "@/lib/audit.mjs";
@@ -14,6 +15,7 @@ import {
 import {
   isOrderActionAllowedForRole,
   OrderWorkflowError,
+  paidTicketKitchenStatus,
   validateOrderPatch,
 } from "@/lib/order-workflow.mjs";
 import {
@@ -228,10 +230,13 @@ export async function PATCH(request, { params }) {
             "Ödeme kaydı olan sipariş iade akışından iptal edilmelidir."
           );
         }
-        const updated = await tx.order.updateMany({
-          where: { id, status: order.status },
-          data: { status: action.status },
-        });
+        // A paid ticket stays PAID; only its items move through the kitchen.
+        const updated = action.paidTicket
+          ? { count: 1 }
+          : await tx.order.updateMany({
+              where: { id, status: order.status },
+              data: { status: action.status },
+            });
         if (updated.count !== 1)
           throw new OrderRequestError(
             409,
@@ -263,6 +268,7 @@ export async function PATCH(request, { params }) {
         }
       }
 
+      let closedBillRequests = [];
       const finalOrder = await tx.order.findUnique({ where: { id }, select: { status: true } });
       if (finalOrder.status === "CANCELLED" && order.tableId) {
         const activeOrdersCount = await tx.order.count({
@@ -277,6 +283,7 @@ export async function PATCH(request, { params }) {
             where: { id: order.tableId },
             data: { status: "AVAILABLE" },
           });
+          closedBillRequests = await closeBillRequests(tx, order.tableId);
         }
       }
 
@@ -311,12 +318,14 @@ export async function PATCH(request, { params }) {
         previousStatus: order.status,
         status: updatedOrder.status,
         total: updatedOrder.totalPrice,
+        ...(action.paidTicket ? { paidTicket: true, itemStatus: action.status } : {}),
       });
       return {
         action,
         previousStatus: order.status,
         updatedOrder,
         updatedTable,
+        closedBillRequests,
       };
     });
 
@@ -327,14 +336,23 @@ export async function PATCH(request, { params }) {
         status: result.updatedOrder.status,
       };
       global.io.emit("order:update", orderEvent);
+      announceClosedBillRequests(global.io, result.closedBillRequests);
       if (result.updatedTable) {
         global.io.emit("table:update", {
           id: result.updatedTable.id,
           status: result.updatedTable.status,
         });
       }
-      if (result.action.action === "status" && result.action.status === "READY") {
-        global.io.emit("order:ready", orderEvent);
+      const paidTicketFinished =
+        result.action.paidTicket && !paidTicketKitchenStatus(result.updatedOrder);
+      if (
+        paidTicketFinished ||
+        (result.action.action === "status" && result.action.status === "READY")
+      ) {
+        global.io.emit("order:ready", {
+          ...orderEvent,
+          tableNumber: result.updatedOrder.table?.tableNumber || null,
+        });
       }
       if (
         result.previousStatus === "AWAITING_WAITER_APPROVAL" &&

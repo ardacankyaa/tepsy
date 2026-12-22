@@ -88,10 +88,18 @@ export default function KitchenKDSPage() {
   const fetchOrders = useCallback(async () => {
     const requestId = ++fetchRequestRef.current;
     try {
-      const response = await fetch("/api/orders?activeOnly=true", { cache: "no-store" });
+      const response = await fetch("/api/orders?activeOnly=true&queue=kitchen", {
+        cache: "no-store",
+      });
       if (!response.ok) throw new Error(`kitchen-orders-${response.status}`);
-      const data = await response.json();
-      if (!Array.isArray(data)) throw new Error("kitchen-orders-invalid-response");
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error("kitchen-orders-invalid-response");
+      // A ticket paid before it was cooked keeps its preparation state here.
+      const data = rows.map((order) =>
+        order.paidTicketStatus
+          ? { ...order, status: order.paidTicketStatus, isPaidTicket: true }
+          : order
+      );
       if (requestId !== fetchRequestRef.current) return;
 
       const previousIds = new Set(orderSnapshotRef.current.map((order) => order.id));
@@ -131,8 +139,7 @@ export default function KitchenKDSPage() {
     if (!socket) return;
 
     const handleNewOrder = () => {
-      fetchOrders();
-      soundEngine.playNewOrder();
+      soundEngine.afterUpdate(() => soundEngine.playNewOrder(), fetchOrders());
     };
     const handleOrderUpdate = () => fetchOrders();
 
@@ -140,6 +147,8 @@ export default function KitchenKDSPage() {
     socket.on("order:new", handleNewOrder);
     socket.on("order:update", handleOrderUpdate);
     socket.on("payment:completed", handleOrderUpdate);
+    // Tickets may have arrived before these listeners were attached.
+    if (socket.connected) handleOrderUpdate();
 
     return () => {
       socket.off("connect", handleOrderUpdate);
@@ -181,7 +190,7 @@ export default function KitchenKDSPage() {
         body: JSON.stringify({ status: newStatus }),
       });
       if (!response.ok) throw new Error(`order-status-${response.status}`);
-      if (newStatus === "READY") soundEngine.playReady();
+      if (newStatus === "READY") soundEngine.afterUpdate(() => soundEngine.playReady());
     } catch (error) {
       console.error("Sipariş durumu kaydedilemedi:", error);
       setOrders((current) =>
@@ -316,6 +325,7 @@ export default function KitchenKDSPage() {
           orderNote: "Sipariş notu",
           itemNote: "Ürün notu",
           status: "Durum",
+          paid: "Ödendi",
           pending: "Bekliyor",
           preparing: "Hazırlanıyor",
           ready: "Hazır",
@@ -342,6 +352,7 @@ export default function KitchenKDSPage() {
           orderNote: "Order note",
           itemNote: "Item note",
           status: "Status",
+          paid: "Paid",
           pending: "Pending",
           preparing: "Preparing",
           ready: "Ready",
@@ -580,7 +591,10 @@ export default function KitchenKDSPage() {
                         </span>
                       </span>
                       <span className="kds-ticket-card-summary">
-                        <span>{labels.ticketCount(order.items?.length || 0)}</span>
+                        <span>
+                          {labels.ticketCount(order.items?.length || 0)}
+                          {order.isPaidTicket && ` · ${labels.paid}`}
+                        </span>
                         <span>
                           {order.items?.[0]?.menuItemName ||
                             order.items?.[0]?.menuItem?.name ||
@@ -610,7 +624,9 @@ export default function KitchenKDSPage() {
                 <div>
                   <h2 id="kds-detail-title">{labels.detail}</h2>
                   <span>
-                    {selectedOrder ? statusLabel(selectedOrder.status) : labels.emptyDetail}
+                    {selectedOrder
+                      ? `${statusLabel(selectedOrder.status)}${selectedOrder.isPaidTicket ? ` · ${labels.paid}` : ""}`
+                      : labels.emptyDetail}
                   </span>
                 </div>
                 <button

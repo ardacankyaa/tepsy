@@ -70,6 +70,15 @@ if (output !== qaRoot && !output.startsWith(qaRoot + path.sep))
 const base = process.env.TEPSY_UI_URL || process.env.RESTOPOS_UI_URL || "http://127.0.0.1:3000";
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base))
   throw new Error("UI tests require a local server URL");
+// Opening a slow or missing audio device blocks the page and would time tests out.
+function muteSounds() {
+  try {
+    if (localStorage.getItem("soundEnabled") === null)
+      localStorage.setItem("soundEnabled", "false");
+  } catch {
+    // Storage is unavailable on about:blank.
+  }
+}
 async function createFixture(options = {}) {
   fs.mkdirSync(output, { recursive: true });
   let browser;
@@ -93,6 +102,7 @@ async function createFixture(options = {}) {
       },
     ]);
   }
+  await context.addInitScript(muteSounds);
   const page = await context.newPage();
   const failures = [];
   const shots = [];
@@ -135,6 +145,8 @@ async function createFixture(options = {}) {
     else if (path === "/api/tables") data = tables;
     else if (path === "/api/categories") data = categories;
     else if (path === "/api/menu-items") data = items;
+    // Ready-order notices would cover every fixture screen; their own test supplies them.
+    else if (path === "/api/orders" && u.searchParams.has("status")) data = [];
     else if (path === "/api/orders")
       data = u.searchParams.has("tableId") ? tables[0].orders : orders;
     else if (path === "/api/reports/z-report") data = report;
@@ -184,4 +196,4 @@ async function createFixture(options = {}) {
   });
   return { browser, context, page, failures, shots, report };
 }
-module.exports = { createFixture, base, output };
+module.exports = { createFixture, muteSounds, base, output };

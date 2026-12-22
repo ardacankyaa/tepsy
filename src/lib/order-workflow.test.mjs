@@ -159,3 +159,35 @@ test("kitchen item updates require the observed status and cannot cancel a charg
     }
   );
 });
+
+test("a paid ticket stays workable for the kitchen until its items are ready", () => {
+  const ticket = (...statuses) => ({
+    status: "PAID",
+    payments: [{ amountPaid: "10.00" }],
+    items: statuses.map((status) => ({ status })),
+  });
+  assert.equal(workflow.paidTicketKitchenStatus(ticket("PENDING", "PENDING")), "PENDING");
+  assert.equal(workflow.paidTicketKitchenStatus(ticket("READY", "PENDING")), "PREPARING");
+  assert.equal(workflow.paidTicketKitchenStatus(ticket("READY", "CANCELLED")), null);
+  assert.equal(workflow.paidTicketKitchenStatus(ticket("DELIVERED")), null);
+  assert.equal(
+    workflow.paidTicketKitchenStatus({ status: "PENDING", items: [{ status: "PENDING" }] }),
+    null
+  );
+
+  assert.deepEqual(workflow.validateOrderPatch({ status: "PREPARING" }, ticket("PENDING")), {
+    action: "status",
+    status: "PREPARING",
+    paidTicket: true,
+  });
+  for (const [body, order] of [
+    [{ status: "CANCELLED" }, ticket("PENDING")],
+    [{ status: "DELIVERED" }, ticket("PREPARING")],
+    [{ cancelItemId: "item-1" }, ticket("PENDING")],
+    [{ status: "PREPARING" }, ticket("READY")],
+  ])
+    assert.throws(
+      () => workflow.validateOrderPatch(body, order),
+      (error) => error.code === "closed-order"
+    );
+});

@@ -336,6 +336,7 @@ export default function OrderTableSelectPage() {
       "table:update",
       "table:layout_update",
       "order:new",
+      "order:update",
       "payment:completed",
       "floor-elements:update",
       "floorplan:canvas_update",

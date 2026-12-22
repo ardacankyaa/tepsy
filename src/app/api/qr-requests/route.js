@@ -4,19 +4,25 @@ import { NextResponse } from "next/server";
 import { readRequestJson } from "@/lib/request-json.mjs";
 import prisma from "@/lib/db";
 import { requireStaffRole } from "@/lib/route-access.mjs";
-import { preferOrderItemNameSnapshots } from "@/lib/order-idempotency-server.mjs";
+import { recordAudit } from "@/lib/audit.mjs";
 
 export async function GET(request) {
   const access = await requireStaffRole(request, prisma, ["ADMIN", "WAITER"]);
   if (access.denied) return access.denied;
-  const orders = await prisma.order.findMany({
-    where: { status: "AWAITING_WAITER_APPROVAL", source: "QR" },
-    orderBy: { createdAt: "asc" },
-    include: {
-      table: { select: { tableNumber: true } },
-      items: { include: { menuItem: { select: { name: true } } } },
-    },
-  });
+  let orders;
+  try {
+    orders = await prisma.order.findMany({
+      where: { status: "AWAITING_WAITER_APPROVAL", source: "QR" },
+      orderBy: { createdAt: "asc" },
+      include: {
+        table: { select: { tableNumber: true } },
+        items: { include: { menuItem: { select: { name: true } } } },
+      },
+    });
+  } catch (error) {
+    console.error("QR requests fetch failed:", error);
+    return NextResponse.json({ error: "QR istekleri alınamadı." }, { status: 500 });
+  }
   return NextResponse.json(
     orders.map((order) => ({
       id: order.id,
@@ -57,22 +63,32 @@ export async function PATCH(request) {
       if (changed.count !== 1) return null;
       const order = await tx.order.findUnique({
         where: { id },
-        include: {
-          table: { select: { id: true, tableNumber: true, section: true, status: true } },
-          items: { include: { menuItem: { select: { id: true, name: true, price: true } } } },
-        },
+        include: { table: { select: { status: true } } },
       });
+      const tableStatus = order.table?.status === "BILL_REQUESTED" ? "BILL_REQUESTED" : "OCCUPIED";
       if (action === "APPROVE" && order.tableId) {
         const tableUpdate = await tx.table.updateMany({
           where: { id: order.tableId, isArchived: false },
-          data: { status: order.table.status === "BILL_REQUESTED" ? "BILL_REQUESTED" : "OCCUPIED" },
+          data: { status: tableStatus },
         });
         if (tableUpdate.count !== 1) throw new Error("qr-order-table-conflict");
       }
-      return preferOrderItemNameSnapshots(order);
+      await recordAudit(tx, request, "ORDER_UPDATED", id, {
+        action: "status",
+        itemId: null,
+        previousStatus: "AWAITING_WAITER_APPROVAL",
+        status: nextStatus,
+        total: order.totalPrice,
+      });
+      return { id, tableId: order.tableId, status: nextStatus, tableStatus };
     });
     if (!result) return NextResponse.json({ error: "Bekleyen istek bulunamadı." }, { status: 409 });
-    if (action === "APPROVE") global.io?.emit("order:new", result);
+    if (action === "APPROVE") {
+      const { tableStatus, ...orderEvent } = result;
+      global.io?.emit("order:new", orderEvent);
+      if (result.tableId)
+        global.io?.emit("table:update", { id: result.tableId, status: tableStatus });
+    }
     global.io
       ?.to("role:ADMIN")
       .to("role:WAITER")

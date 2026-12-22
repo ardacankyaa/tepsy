@@ -196,6 +196,13 @@ async function runBrowserChecks({
     const ticket = kitchenPage
       .locator(".kds-ticket-card")
       .filter({ hasText: tables[5].tableNumber });
+    // The queue is oldest first, so the newest ticket is on the last page.
+    await kitchenPage.locator(".kds-ticket-card").first().waitFor();
+    const queuePages = kitchenPage.locator(".kds-ticket-list .page-select select");
+    if (await queuePages.count())
+      await queuePages.selectOption(
+        await queuePages.locator("option").last().getAttribute("value")
+      );
     await ticket.click();
     const preparingResponse = kitchenPage.waitForResponse(
       (response) =>
@@ -420,6 +427,16 @@ async function runBrowserChecks({
         sameSite: "Lax",
       },
     ]);
+    // The ticket the kitchen finished above still waits for the waiter; serve it first so
+    // that the counts below cover only the guest's own calls.
+    expectStatus(
+      await api(`/api/orders/${staffOrder.id}`, {
+        method: "PATCH",
+        cookie: credentials.WAITER,
+        body: { status: "DELIVERED" },
+      }),
+      200
+    );
     const floorPage = await pageFor(ownerContext);
     await open(floorPage, "/");
     const cashierContext = await context();
@@ -469,6 +486,99 @@ async function runBrowserChecks({
       ).status,
       "BILL_REQUESTED"
     );
+    // A ready ticket reaches the waiter on any screen and is delivered from the notice.
+    const readyOrder = expectStatus(
+      await api("/api/orders", {
+        method: "POST",
+        cookie: credentials.WAITER,
+        body: {
+          tableId: tables[6].id,
+          idempotencyKey: "browser-ready-notice",
+          items: [{ menuItemId: espresso.id, quantity: 1 }],
+        },
+      }),
+      201
+    );
+    for (const status of ["PREPARING", "READY"])
+      expectStatus(
+        await api(`/api/orders/${readyOrder.id}`, {
+          method: "PATCH",
+          cookie: credentials.KITCHEN,
+          body: { status },
+        }),
+        200
+      );
+    await staffPage.locator(".service-notification-trigger").click();
+    const readyNotice = callsDialog
+      .locator(".service-notification-call")
+      .filter({ hasText: "Order ready" });
+    await readyNotice.filter({ hasText: tables[6].tableNumber }).waitFor();
+    await shot(staffPage, "waiter-ready-notice");
+    await readyNotice.getByRole("button", { name: "Delivered", exact: true }).click();
+    await readyNotice.waitFor({ state: "detached" });
+    await staffPage.keyboard.press("Escape");
+    await floorPage.locator(".service-notification-trigger").waitFor({ state: "detached" });
+    assert.equal(
+      expectStatus(await api(`/api/orders/${readyOrder.id}`, { cookie: credentials.WAITER }), 200)
+        .status,
+      "DELIVERED"
+    );
+    evidence.checks.push("ready ticket notifies the waiter and is delivered from the notice");
+
+    // The notice survives a page reload and a part payment, and ends with the full payment.
+    const paidReady = expectStatus(
+      await api("/api/orders", {
+        method: "POST",
+        cookie: credentials.WAITER,
+        body: {
+          tableId: tables[6].id,
+          idempotencyKey: "browser-ready-paid",
+          items: [{ menuItemId: espresso.id, quantity: 1 }],
+        },
+      }),
+      201
+    );
+    for (const status of ["PREPARING", "READY"])
+      expectStatus(
+        await api(`/api/orders/${paidReady.id}`, {
+          method: "PATCH",
+          cookie: credentials.KITCHEN,
+          body: { status },
+        }),
+        200
+      );
+    const openShift = expectStatus(
+      await api("/api/pos/shift", { cookie: credentials.CASHIER }),
+      200
+    ).currentShift;
+    if (!openShift)
+      expectStatus(
+        await api("/api/pos/shift", {
+          method: "POST",
+          cookie: credentials.CASHIER,
+          body: { openingCash: "0.00" },
+        }),
+        201
+      );
+    const payReady = async (body) =>
+      expectStatus(
+        await api("/api/pos/payment", {
+          method: "POST",
+          cookie: credentials.CASHIER,
+          body: { orderId: paidReady.id, paymentMethod: "CASH", ...body },
+        }),
+        200
+      );
+    await open(staffPage, "/order");
+    const readyTrigger = staffPage.getByRole("button", { name: /^Pending requests: 1$/ });
+    await readyTrigger.waitFor();
+    await payReady({ amountPaid: "1.00", idempotencyKey: "browser-ready-part" });
+    await staffPage.waitForTimeout(700);
+    assert.equal(await readyTrigger.count(), 1, "a part payment must keep the ready notice");
+    await payReady({ idempotencyKey: "browser-ready-full" });
+    // Shorter than the periodic refresh, so the payment event itself must clear it.
+    await readyTrigger.waitFor({ state: "detached", timeout: 5000 });
+    evidence.checks.push("ready notice is restored after reload and cleared by the full payment");
     await shot(floorPage, "floor-bill-request-live");
     await shot(cashierPage, "checkout-bill-request-live");
     evidence.checks.push(

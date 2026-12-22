@@ -12,6 +12,19 @@ const ORDER_TRANSITIONS = new Map([
 
 const KITCHEN_ITEM_STATUSES = new Set(["PENDING", "PREPARING", "READY"]);
 
+// Paying a ticket does not cook it. A paid ticket stays with the kitchen until its
+// items are ready. The limit clears tickets of kitchens that do not mark items ready.
+export const PAID_TICKET_WINDOW_MS = 60 * 60 * 1000;
+export const UNFINISHED_ITEM_STATUSES = ["PENDING", "PREPARING"];
+
+// Preparation state of a paid ticket, or null when the kitchen has nothing left to do.
+export function paidTicketKitchenStatus(order) {
+  if (order?.status !== "PAID") return null;
+  const items = (order.items || []).filter((item) => item.status !== "CANCELLED");
+  if (!items.some((item) => UNFINISHED_ITEM_STATUSES.includes(item.status))) return null;
+  return items.every((item) => item.status === "PENDING") ? "PENDING" : "PREPARING";
+}
+
 export class OrderWorkflowError extends Error {
   constructor(code, message) {
     super(message);
@@ -26,6 +39,27 @@ export function isOpenOrderStatus(status) {
 
 export function isValidOrderTransition(currentStatus, nextStatus) {
   return ORDER_TRANSITIONS.get(currentStatus)?.has(nextStatus) || false;
+}
+
+function parseItemStatusUpdate(update, orderStatus) {
+  if (
+    !update ||
+    typeof update !== "object" ||
+    Array.isArray(update) ||
+    typeof update.itemId !== "string" ||
+    !update.itemId.trim() ||
+    !KITCHEN_ITEM_STATUSES.has(update.expectedStatus) ||
+    !["PENDING", "READY"].includes(update.status) ||
+    !KITCHEN_ITEM_STATUSES.has(orderStatus)
+  ) {
+    throw new OrderWorkflowError("invalid-item-status", "Order item status update is invalid.");
+  }
+  return {
+    action: "itemStatusUpdate",
+    itemId: update.itemId.trim(),
+    expectedStatus: update.expectedStatus,
+    status: update.status,
+  };
 }
 
 export function validateOrderPatch(body, order) {
@@ -51,6 +85,20 @@ export function validateOrderPatch(body, order) {
       "approval-required",
       "An order awaiting approval must be approved before it can be changed."
     );
+  }
+  const paidTicketStatus = paidTicketKitchenStatus(order);
+  if (paidTicketStatus) {
+    if (action === "itemStatusUpdate")
+      return {
+        ...parseItemStatusUpdate(body.itemStatusUpdate, paidTicketStatus),
+        paidTicket: true,
+      };
+    if (
+      action === "status" &&
+      ["PREPARING", "READY"].includes(body.status) &&
+      isValidOrderTransition(paidTicketStatus, body.status)
+    )
+      return { action, status: body.status, paidTicket: true };
   }
   if (!isOpenOrderStatus(order?.status)) {
     if (order?.status !== "AWAITING_WAITER_APPROVAL") {
@@ -104,25 +152,7 @@ export function validateOrderPatch(body, order) {
   }
 
   if (action === "itemStatusUpdate") {
-    const update = body.itemStatusUpdate;
-    if (
-      !update ||
-      typeof update !== "object" ||
-      Array.isArray(update) ||
-      typeof update.itemId !== "string" ||
-      !update.itemId.trim() ||
-      !KITCHEN_ITEM_STATUSES.has(update.expectedStatus) ||
-      !["PENDING", "READY"].includes(update.status) ||
-      !KITCHEN_ITEM_STATUSES.has(order.status)
-    ) {
-      throw new OrderWorkflowError("invalid-item-status", "Order item status update is invalid.");
-    }
-    return {
-      action,
-      itemId: update.itemId.trim(),
-      expectedStatus: update.expectedStatus,
-      status: update.status,
-    };
+    return parseItemStatusUpdate(body.itemStatusUpdate, order.status);
   }
 
   throw new OrderWorkflowError("invalid-action", "Order action is not supported.");

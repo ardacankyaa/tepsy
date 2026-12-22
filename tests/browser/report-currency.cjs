@@ -87,6 +87,8 @@ let browser;
     await select.selectOption("€");
     await waitPrice(200, "€");
     await today.click();
+    // The previous report shows 0.00 € for cards as well; its extra currency marks the change.
+    await select.locator('option[value="unknown"]').waitFor({ state: "detached" });
     await waitPrice(0, "€");
     assert.equal(
       await select.isVisible(),

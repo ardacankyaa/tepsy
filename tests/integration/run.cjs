@@ -2625,6 +2625,219 @@ async function main() {
   );
 
   await check(
+    "service flow keeps paid tickets in the kitchen, one discount per account and no stale bills",
+    async () => {
+      const createTable = async (tableNumber, capacity) =>
+        expectStatus(
+          await api("/api/tables", {
+            method: "POST",
+            cookie: owner,
+            body: { tableNumber, section: "Flow", capacity },
+          }),
+          201
+        );
+      const addOrder = async (tableId, idempotencyKey, quantity = 1) =>
+        expectStatus(
+          await api("/api/orders", {
+            method: "POST",
+            cookie: credentials.WAITER,
+            body: { tableId, idempotencyKey, items: [{ menuItemId: espresso.id, quantity }] },
+          }),
+          201
+        );
+      const pay = (body) =>
+        api("/api/pos/payment", {
+          method: "POST",
+          cookie: credentials.CASHIER,
+          body: { paymentMethod: "CASH", ...body },
+        });
+      const patchOrder = (id, body, role = "KITCHEN") =>
+        api(`/api/orders/${id}`, { method: "PATCH", cookie: credentials[role], body });
+      const queue = async (query = "&queue=kitchen") =>
+        expectStatus(
+          await api(`/api/orders?activeOnly=true${query}`, { cookie: credentials.KITCHEN }),
+          200
+        );
+      const readTable = async (id) =>
+        expectStatus(await api("/api/tables", { cookie: owner }), 200).find((t) => t.id === id);
+
+      // Paid before it was cooked: the account closes, the kitchen keeps the ticket.
+      const first = await createTable("Flow 1", 45);
+      const early = await addOrder(first.id, "flow-early-payment");
+      const later = await addOrder(first.id, "flow-early-payment-later");
+      const { token } = expectStatus(
+        await api("/api/tables/qr", {
+          method: "POST",
+          cookie: owner,
+          body: { tableId: first.id },
+        }),
+        200
+      );
+      const askForBill = () =>
+        api("/api/public/service-requests", { method: "POST", body: { token, type: "BILL" } });
+      const firstBill = expectStatus(await askForBill(), 202);
+
+      // The cashier still sees one order; the second one must not be collected silently.
+      const stale = expectStatus(
+        await pay({
+          tableId: first.id,
+          expectedBalance: "42.50",
+          idempotencyKey: "flow-stale-balance",
+        }),
+        409
+      );
+      assert.equal(stale.code, "balance-changed");
+      assert.equal((await readTable(first.id)).orders.length, 2);
+      const closedCall = socketEvent(waiterSocket, "service:resolved");
+      const settledBody = {
+        tableId: first.id,
+        expectedBalance: "85.00",
+        idempotencyKey: "flow-current-balance",
+      };
+      const settled = expectStatus(await pay(settledBody), 200);
+      assert.equal(settled.amountPaid, "85.00");
+      assert.deepEqual(
+        expectStatus(await pay({ ...settledBody, expectedBalance: "1.00" }), 200),
+        settled,
+        "a retry must replay the recorded payment whatever balance it carries"
+      );
+      assert.equal((await closedCall).id, firstBill.id);
+      assert.equal((await readTable(first.id)).status, "AVAILABLE");
+      assert.equal((await readTable(first.id)).serviceRequests.length, 0);
+
+      const tickets = (await queue()).filter((order) => [early.id, later.id].includes(order.id));
+      assert.deepEqual(
+        tickets.map((order) => [order.id, order.status, order.paidTicketStatus]),
+        [
+          [early.id, "PAID", "PENDING"],
+          [later.id, "PAID", "PENDING"],
+        ],
+        "the queue is oldest first and marks paid tickets"
+      );
+      assert.equal(
+        (await queue("")).some((order) => order.id === early.id),
+        false,
+        "other screens must not count a paid order as open"
+      );
+      expectStatus(await patchOrder(early.id, { status: "DELIVERED" }, "WAITER"), 409);
+      expectStatus(await patchOrder(early.id, { status: "PREPARING" }), 200);
+      expectStatus(await patchOrder(early.id, { status: "CANCELLED" }, "WAITER"), 409);
+      const ready = socketEvent(waiterSocket, "order:ready");
+      const cooked = expectStatus(await patchOrder(early.id, { status: "READY" }), 200);
+      assert.equal(cooked.status, "PAID");
+      assert.equal(cooked.items[0].status, "READY");
+      assert.deepEqual(await ready, {
+        id: early.id,
+        tableId: first.id,
+        status: "PAID",
+        tableNumber: "Flow 1",
+      });
+      expectStatus(
+        await patchOrder(later.id, {
+          itemStatusUpdate: {
+            itemId: later.items[0].id,
+            expectedStatus: "PENDING",
+            status: "READY",
+          },
+        }),
+        200
+      );
+      assert.equal(
+        (await queue()).some((order) => [early.id, later.id].includes(order.id)),
+        false
+      );
+
+      // An order added after a discounted payment joins the same discount.
+      const second = await createTable("Flow 2", 4);
+      await addOrder(second.id, "flow-discount-first", 2);
+      const discount = { discountPercent: "10", discountReason: "Flow approved" };
+      expectStatus(
+        await pay({
+          tableId: second.id,
+          ...discount,
+          amountPaid: "20.00",
+          idempotencyKey: "flow-discount-part",
+        }),
+        200
+      );
+      await addOrder(second.id, "flow-discount-added");
+      assert.equal(
+        expectStatus(
+          await pay({
+            tableId: second.id,
+            discountPercent: "25",
+            discountReason: "Flow approved",
+            idempotencyKey: "flow-discount-changed",
+          }),
+          409
+        ).code,
+        "discount-locked"
+      );
+      // A checkout screen that missed the discount must not charge the new order in full.
+      const staleScreen = expectStatus(
+        await pay({
+          tableId: second.id,
+          discountPercent: "0",
+          amountPaid: "10.00",
+          idempotencyKey: "flow-discount-stale",
+        }),
+        200
+      );
+      assert.equal(staleScreen.discountAmount, "12.75");
+      assert.equal(staleScreen.remainingBalance, "84.75");
+      const rest = expectStatus(
+        await pay({
+          tableId: second.id,
+          ...discount,
+          expectedBalance: "84.75",
+          idempotencyKey: "flow-discount-rest",
+        }),
+        200
+      );
+      assert.equal(rest.amountPaid, "84.75");
+      assert.equal(rest.remainingBalance, "0.00");
+
+      // Saving the floor plan must not shrink a table to the editor's old limits.
+      const longName = "Flow " + "uzun masa adi ".repeat(4).trim();
+      expectStatus(
+        await api("/api/tables", {
+          method: "PUT",
+          cookie: owner,
+          body: { id: first.id, tableNumber: longName },
+        }),
+        200
+      );
+      const saved = await readTable(first.id);
+      expectStatus(
+        await api("/api/tables/layout", {
+          method: "PUT",
+          cookie: owner,
+          body: {
+            tables: [
+              {
+                id: saved.id,
+                posX: saved.posX,
+                posY: saved.posY,
+                tableNumber: saved.tableNumber,
+                capacity: saved.capacity,
+              },
+            ],
+          },
+        }),
+        200
+      );
+      assert.equal((await readTable(first.id)).capacity, 45);
+      assert.equal((await readTable(first.id)).tableNumber, longName);
+
+      for (const table of [first, second])
+        expectStatus(
+          await api(`/api/tables?id=${table.id}`, { method: "DELETE", cookie: owner }),
+          200
+        );
+    }
+  );
+
+  await check(
     "bill requests survive new orders and cancelled items retain their history",
     async () => {
       const tableId = tables[8].id;

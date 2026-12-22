@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { readRequestJson } from "@/lib/request-json.mjs";
 import prisma from "@/lib/db";
 import { requireStaffRole } from "@/lib/route-access.mjs";
+import { OPEN_ORDER_STATUSES } from "@/lib/order-workflow.mjs";
 
 export async function GET(request) {
   const access = await requireStaffRole(request, prisma, ["ADMIN", "WAITER"]);
@@ -57,6 +58,7 @@ export async function PATCH(request) {
   if (billRequested) {
     const table = {
       id: entry.tableId,
+      tableId: entry.tableId,
       tableNumber: entry.table.tableNumber,
       status: "BILL_REQUESTED",
     };
@@ -65,6 +67,7 @@ export async function PATCH(request) {
       .to("role:WAITER")
       .to("role:CASHIER")
       .emit("table:bill_requested", table);
+    global.io?.emit("table:update", { id: table.id, status: table.status });
   }
   return NextResponse.json({ id: entry.id, tableId: entry.tableId, status: "RESOLVED" });
 }
@@ -82,7 +85,15 @@ function resolveRequest(id) {
     });
     if (!changed.count) return null;
     let billRequested = false;
-    if (entry.type === "BILL" && !entry.table.isArchived) {
+    // Without an open order there is nothing to collect, and only a payment would
+    // take the table out of BILL_REQUESTED again.
+    const hasOpenBill =
+      entry.type === "BILL" &&
+      !entry.table.isArchived &&
+      (await tx.order.count({
+        where: { tableId: entry.tableId, status: { in: [...OPEN_ORDER_STATUSES] } },
+      })) > 0;
+    if (hasOpenBill) {
       const updated = await tx.table.updateMany({
         where: { id: entry.tableId, isArchived: false },
         data: { status: "BILL_REQUESTED" },
