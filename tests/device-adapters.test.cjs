@@ -120,3 +120,19 @@ test("Turkish receipt bytes use CP857 without replacing supported letters", asyn
     )
   );
 });
+
+test("printed receipts use the restaurant clock and shorten long names without unknown characters", async () => {
+  const { buildReceiptEscPos } = await import("../src/lib/devices/receipt.js");
+  const receipt = {
+    restaurantName: "Bir Satira Sigmayacak Kadar Uzun Restoran",
+    timestamp: "2026-12-22T21:30:00.000Z",
+    items: [{ name: "Cay", quantity: 1, unitPrice: 1 }],
+    totalAmount: 1,
+  };
+  const print = (timeZone) =>
+    buildReceiptEscPos(receipt, { charsPerLine: 24, timeZone }).toString("latin1");
+  assert.match(print("Europe/Istanbul"), /23\.12\.2026 00:30:00/);
+  assert.match(print("Europe/London"), /22\.12\.2026 21:30:00/);
+  assert.doesNotMatch(print("Europe/Istanbul"), /\?/);
+  assert.match(print("Invalid/Zone"), /Cay/);
+});

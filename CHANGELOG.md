@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+Checkout
+
+- Full payments now carry the balance shown on screen. If a waiter adds an order in the meantime, checkout refuses the payment, refreshes the amount and explains why, instead of recording the new order as paid. Retries of a recorded payment are still recognized.
+- An order added after a discounted payment joins the account's existing discount. Previously the table could no longer be settled because the discount was locked for one order and missing on the other. This also holds when the payment request carries no discount, and for bills sent to the card terminal.
+- The checkout screen follows a discount recorded at another till while the table is open, and locks it.
+- Receipts, order confirmations and live updates appear before their sound plays, so a slow audio device no longer holds them back.
+- Bill previews show the discount, earlier payments and remaining amount, so their total matches the listed items.
+- Opening and closing cash and refund amounts accept a decimal comma. The discount preview uses the server's rounding.
+- Checkout, shift and refund errors appear in the selected language.
+- Settling or cancelling an account closes its open bill request. It previously stayed in the staff list and blocked the next guests from asking for the bill.
+
+Kitchen and service
+
+- A ticket paid before it is cooked stays on the kitchen screen, marked as paid, until its items are ready (for up to one hour after the order). It previously disappeared when the payment was recorded.
+- The kitchen queue is oldest first. New tickets on another page are still announced with a button that opens them.
+- Waiters are notified with a sound and a notice when a ticket is ready, and can mark it delivered from the notice or the table's order screen. Notices are restored after a page reload or a lost connection and end when the order is paid.
+- The waiter's product list no longer blanks and loses its place on every live update. Kitchen, order and floor screens catch up on changes sent while they were connecting; order and checkout screens follow menu changes.
+- Sending a bill call to checkout no longer marks a table without open orders. QR approvals and rejections are recorded in the activity history, and their live events no longer include internal order fields.
+
+Tables, printing and operations
+
+- Saving a floor plan no longer reduces a table's capacity to 30 or cuts its name to 40 characters. The editor and the table form share one limit (99 guests, 80 characters).
+- Receipt printers use the restaurant's time zone and no longer print `?` at the end of shortened lines.
+- The backup taken before a reset honors the legacy `RESTOPOS_BACKUP_DIR` setting and `.restopos` folder.
+- Staff, table QR and guest order requests return controlled errors when the database fails.
+- Updated Next.js to 16.5.3 and patched the development dependencies mysql2 (GHSA-f763-mv98-7rv9) and semver (GHSA-rfgr-cjwv-66j6). `npm audit` reports no known vulnerabilities.
+
 ## 1.1.3 — December 2026
 
 - Security: updated Next.js to 16.5.0 (cache, cookie-header, image-optimization and response-injection advisories fixed in 16.4.5 and later) and Engine.IO to 6.6.13 (GHSA-v775-f652-7rv6 and GHSA-c8pq-854x-25q2 denial of service). Pinned patched versions of ws (8.23.1), cross-spawn (7.1.2) and effect (3.22.6), and updated ESLint to 10.16.0 for minimatch. `npm audit` reports no known vulnerabilities. Update existing installations.

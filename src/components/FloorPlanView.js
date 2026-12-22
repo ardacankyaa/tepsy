@@ -36,6 +36,7 @@ import {
   findFreeTablePosition as locateFreeTablePosition,
   rescaleFloorPlanLayout,
 } from "@/lib/floorplan-layout.mjs";
+import { MAX_TABLE_CAPACITY, MIN_TABLE_CAPACITY } from "@/lib/table-limits.cjs";
 import {
   getTableSizePresetDimensions,
   TABLE_SIZE_MAX,
@@ -737,7 +738,11 @@ export default function FloorPlanView({
     setLocalTables((prev) =>
       prev.map((tItem) => {
         if (tItem.id === tableId) {
-          const nextCap = Math.max(1, Math.min(30, (tItem.capacity || 4) + delta));
+          const nextCap = clamp(
+            (tItem.capacity || 4) + delta,
+            MIN_TABLE_CAPACITY,
+            MAX_TABLE_CAPACITY
+          );
           const updated = { ...tItem, capacity: nextCap };
           setSelectedEditTable(updated);
           return updated;

@@ -25,6 +25,15 @@ export async function POST(request) {
   }
   const { tableId } = body;
   if (!tableId) return NextResponse.json({ error: "Masa gerekli." }, { status: 400 });
+  try {
+    return await readOrCreateToken(tableId);
+  } catch (error) {
+    console.error("Table QR code failed:", error);
+    return NextResponse.json({ error: "QR kodu oluşturulamadı." }, { status: 500 });
+  }
+}
+
+async function readOrCreateToken(tableId) {
   const table = await prisma.table.findUnique({
     where: { id: tableId },
     select: { id: true, isArchived: true, qrToken: true },

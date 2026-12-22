@@ -1,3 +1,9 @@
+const {
+  MAX_TABLE_CAPACITY,
+  MAX_TABLE_NAME_LENGTH,
+  MIN_TABLE_CAPACITY,
+} = require("./table-limits.cjs");
+
 class TableInputError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -11,7 +17,7 @@ function normalizeTableInput(body, create = false) {
   const result = { ...body };
   for (const [key, max] of [
     ["id", 100],
-    ["tableNumber", 80],
+    ["tableNumber", MAX_TABLE_NAME_LENGTH],
     ["section", 80],
   ]) {
     if (body[key] !== undefined || (create ? key === "tableNumber" : key === "id")) {
@@ -21,7 +27,7 @@ function normalizeTableInput(body, create = false) {
     }
   }
   for (const [key, min, max] of [
-    ["capacity", 1, 99],
+    ["capacity", MIN_TABLE_CAPACITY, MAX_TABLE_CAPACITY],
     ["posX", 0, 100],
     ["posY", 0, 100],
   ]) {

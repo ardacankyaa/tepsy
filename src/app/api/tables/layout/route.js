@@ -5,6 +5,11 @@ import { readRequestJson } from "@/lib/request-json.mjs";
 import prisma from "@/lib/db";
 import { requireStaffRole } from "@/lib/route-access.mjs";
 import { validateTableLayoutPayload } from "@/lib/floorplan-data.cjs";
+import {
+  MAX_TABLE_CAPACITY,
+  MAX_TABLE_NAME_LENGTH,
+  MIN_TABLE_CAPACITY,
+} from "@/lib/table-limits.cjs";
 
 async function handleLayoutUpdate(request) {
   try {
@@ -24,9 +29,12 @@ async function handleLayoutUpdate(request) {
       if (t.width !== undefined) dataToUpdate.width = t.width;
       if (t.height !== undefined) dataToUpdate.height = t.height;
       if (t.capacity !== undefined)
-        dataToUpdate.capacity = Math.max(1, Math.min(30, Math.round(Number(t.capacity) || 4)));
+        dataToUpdate.capacity = Math.max(
+          MIN_TABLE_CAPACITY,
+          Math.min(MAX_TABLE_CAPACITY, Math.round(Number(t.capacity) || 4))
+        );
       if (t.tableNumber !== undefined && String(t.tableNumber).trim())
-        dataToUpdate.tableNumber = String(t.tableNumber).trim().slice(0, 40);
+        dataToUpdate.tableNumber = String(t.tableNumber).trim().slice(0, MAX_TABLE_NAME_LENGTH);
 
       return prisma.table.update({
         where: { id: t.id, isArchived: false },

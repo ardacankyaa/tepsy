@@ -16,17 +16,21 @@ export async function POST(request) {
   try {
     await authorizePaymentAccess(request, prisma);
     const body = await readRequestJson(request, { maxBytes: 256 * 1024 });
+    const restaurant = await prisma.restaurantConfig.findFirst({
+      select: { currency: true, timeZone: true },
+    });
     let receipt;
     if (body && Object.hasOwn(body, "paymentId")) {
       const snapshot = await readPaymentReceipt(prisma, body.paymentId);
       receipt = validateReceipt({ ...snapshot, currency: snapshot.currency || "UNKNOWN" });
     } else {
-      const restaurant = await prisma.restaurantConfig.findFirst({ select: { currency: true } });
       receipt = validateReceipt(body);
       receipt.currency = restaurant?.currency || "₺";
     }
     const config = await readDeviceConfig();
-    const result = await printReceipt(receipt, config.receiptPrinter);
+    const result = await printReceipt(receipt, config.receiptPrinter, {
+      timeZone: restaurant?.timeZone,
+    });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     if (error?.code === "invalid-json-body")

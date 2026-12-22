@@ -20,9 +20,7 @@ const runFile = promisify(execFile);
 
 async function createVerifiedResetBackup() {
   const { databasePath } = runtimeConfig.resolveRuntimeConfig(process.env, process.cwd());
-  const backupDir = path.resolve(
-    process.env.TEPSY_BACKUP_DIR || path.join(process.cwd(), ".tepsy", "backups")
-  );
+  const backupDir = runtimeConfig.resolveBackupDirectory(process.env, process.cwd());
   const script = path.join(process.cwd(), "scripts", "sqlite-backup.py");
   const { stdout } = await runFile(
     process.platform === "win32" ? "py" : "python3",

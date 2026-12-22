@@ -1,4 +1,5 @@
 import { Circle, Plus, RectangleHorizontal, Square, Trash2, X } from "lucide-react";
+import { MAX_TABLE_NAME_LENGTH } from "@/lib/table-limits.cjs";
 import { TABLE_SIZE_MAX, TABLE_SIZE_MIN } from "./table-presentation.mjs";
 
 export default function TableEditorPanel({
@@ -27,6 +28,7 @@ export default function TableEditorPanel({
         <input
           type="text"
           value={table.tableNumber}
+          maxLength={MAX_TABLE_NAME_LENGTH}
           onChange={(event) => onNameChange(event.target.value)}
           aria-label={translate("tableNameOrNumber")}
           className="min-h-11 w-28 rounded-lg border border-[var(--border)] bg-[var(--surface-inset)] px-2.5 text-xs font-semibold text-[var(--text-primary)]"

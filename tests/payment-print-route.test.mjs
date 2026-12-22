@@ -52,9 +52,12 @@ test("payment receipt printing uses immutable database amounts and currency even
         findUnique: async () => ({ responseJson: JSON.stringify({ receipt: snapshot }) }),
       },
       restaurantConfig: {
-        findFirst: async () => {
-          throw new Error("New restaurant settings must not replace receipt snapshot");
-        },
+        // Later settings supply the printing clock only, never the receipt's own data.
+        findFirst: async () => ({
+          restaurantName: "Renamed cafe",
+          currency: "$",
+          timeZone: "Europe/Berlin",
+        }),
       },
     },
     authorizePaymentAccess: async () => null,
@@ -62,8 +65,9 @@ test("payment receipt printing uses immutable database amounts and currency even
     PaymentRequestError,
     validateReceipt,
     readDeviceConfig: async () => ({ receiptPrinter: { adapter: "BROWSER" } }),
-    printReceipt: async (receipt) => {
+    printReceipt: async (receipt, _printer, options) => {
       printed = receipt;
+      assert.equal(options.timeZone, "Europe/Berlin");
       return { accepted: true };
     },
     deviceErrorResponse: () => {

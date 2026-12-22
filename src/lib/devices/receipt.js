@@ -28,7 +28,7 @@ function encodeCp857(text) {
 
 function crop(text, width) {
   const value = String(text);
-  return value.length <= width ? value : `${value.slice(0, Math.max(1, width - 1))}…`;
+  return value.length <= width ? value : `${value.slice(0, Math.max(1, width - 1))}.`;
 }
 
 function wrap(text, width) {
@@ -73,6 +73,15 @@ function money(value, currency) {
   return `${Number(value || 0).toFixed(2)} ${code}`;
 }
 
+// The restaurant's clock, which can differ from the server computer's time zone.
+function receiptDate(date, timeZone) {
+  try {
+    return date.toLocaleString("tr-TR", timeZone ? { timeZone } : undefined);
+  } catch {
+    return date.toLocaleString("tr-TR");
+  }
+}
+
 export function buildReceiptEscPos(receipt, options = {}) {
   const width = options.charsPerLine || 42;
   const line = "-".repeat(width);
@@ -90,7 +99,7 @@ export function buildReceiptEscPos(receipt, options = {}) {
           : "MÜŞTERİ FİŞİ",
       width
     ),
-    center(date.toLocaleString("tr-TR"), width),
+    center(receiptDate(date, options.timeZone), width),
     line,
     columns(`Masa: ${receipt.tableNumber || "-"}`, receipt.section || "", width),
     receipt.receiptNumber ? columns("Fiş", receipt.receiptNumber, width, true) : "",

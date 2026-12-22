@@ -33,8 +33,13 @@ const ownerOnly = () =>
 export async function GET(request) {
   if (!(await authorize(request)))
     return NextResponse.json({ error: "Yetkisiz." }, { status: 403 });
-  const users = await prisma.staffUser.findMany({ orderBy: [{ role: "asc" }, { name: "asc" }] });
-  return NextResponse.json(users.map(publicUser));
+  try {
+    const users = await prisma.staffUser.findMany({ orderBy: [{ role: "asc" }, { name: "asc" }] });
+    return NextResponse.json(users.map(publicUser));
+  } catch (error) {
+    console.error("Staff list failed:", error);
+    return NextResponse.json({ error: "Personel listesi alınamadı." }, { status: 500 });
+  }
 }
 
 export async function POST(request) {
@@ -118,13 +123,19 @@ export async function DELETE(request) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz." }, { status: 403 });
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Personel kimliği gerekli." }, { status: 400 });
-  const removed = await prisma.$transaction(async (tx) => {
-    const target = await tx.staffUser.findUnique({ where: { id } });
-    if (!target) return null;
-    if (target.role === "ADMIN" && actor.userId !== "owner") return false;
-    await tx.staffUser.delete({ where: { id } });
-    return true;
-  });
+  let removed;
+  try {
+    removed = await prisma.$transaction(async (tx) => {
+      const target = await tx.staffUser.findUnique({ where: { id } });
+      if (!target) return null;
+      if (target.role === "ADMIN" && actor.userId !== "owner") return false;
+      await tx.staffUser.delete({ where: { id } });
+      return true;
+    });
+  } catch (error) {
+    console.error("Staff delete failed:", error);
+    return NextResponse.json({ error: "Personel silinemedi." }, { status: 500 });
+  }
   if (removed === false) return ownerOnly();
   if (!removed) return NextResponse.json({ error: "Personel bulunamadı." }, { status: 404 });
   disconnectStaffSockets(global.io, id);

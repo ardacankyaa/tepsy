@@ -177,8 +177,8 @@ export function createPrinterAdapter(config) {
   return new BrowserPrinterAdapter();
 }
 
-export async function printReceipt(receipt, printerConfig) {
+export async function printReceipt(receipt, printerConfig, { timeZone } = {}) {
   const adapter = createPrinterAdapter(printerConfig);
-  const payload = buildReceiptEscPos(receipt, printerConfig);
+  const payload = buildReceiptEscPos(receipt, { ...printerConfig, timeZone });
   return adapter.print(payload);
 }

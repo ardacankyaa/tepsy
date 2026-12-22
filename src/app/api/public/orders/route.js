@@ -26,17 +26,23 @@ export async function GET(request) {
   if (!/^[a-f0-9]{48}$/.test(token) || !orderId || orderId.length > 100) {
     return NextResponse.json({ error: "İstek geçersiz." }, { status: 400 });
   }
-  const table = await prisma.table.findUnique({
-    where: { qrToken: token },
-    select: { id: true, isArchived: true },
-  });
-  if (!table || table.isArchived)
-    return NextResponse.json({ error: "Sipariş bulunamadı." }, { status: 404 });
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    select: { tableId: true, source: true, status: true },
-  });
-  const result = getPublicQrOrderStatus(order, table.id);
+  let result;
+  try {
+    const table = await prisma.table.findUnique({
+      where: { qrToken: token },
+      select: { id: true, isArchived: true },
+    });
+    if (!table || table.isArchived)
+      return NextResponse.json({ error: "Sipariş bulunamadı." }, { status: 404 });
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { tableId: true, source: true, status: true },
+    });
+    result = getPublicQrOrderStatus(order, table.id);
+  } catch (error) {
+    console.error("QR order status failed:", error);
+    return NextResponse.json({ error: "Sipariş durumu alınamadı." }, { status: 500 });
+  }
   return result
     ? NextResponse.json(result, { headers: { "Cache-Control": "no-store" } })
     : NextResponse.json({ error: "Sipariş bulunamadı." }, { status: 404 });
@@ -226,22 +232,30 @@ export async function DELETE(request) {
   const { token, orderId } = body;
   if (!/^[a-f0-9]{48}$/.test(token) || !orderId)
     return NextResponse.json({ error: "İstek geçersiz." }, { status: 400 });
-  const [table, order] = await Promise.all([
-    prisma.table.findUnique({ where: { qrToken: token }, select: { id: true, isArchived: true } }),
-    prisma.order.findUnique({
-      where: { id: orderId },
-      select: { id: true, tableId: true, source: true, status: true },
-    }),
-  ]);
-  if (!table || table.isArchived || !canCancelCustomerOrder(order, table.id)) {
-    return NextResponse.json({ error: "Onay bekleyen istek bulunamadı." }, { status: 409 });
+  try {
+    const [table, order] = await Promise.all([
+      prisma.table.findUnique({
+        where: { qrToken: token },
+        select: { id: true, isArchived: true },
+      }),
+      prisma.order.findUnique({
+        where: { id: orderId },
+        select: { id: true, tableId: true, source: true, status: true },
+      }),
+    ]);
+    if (!table || table.isArchived || !canCancelCustomerOrder(order, table.id)) {
+      return NextResponse.json({ error: "Onay bekleyen istek bulunamadı." }, { status: 409 });
+    }
+    const changed = await prisma.order.updateMany({
+      where: { id: orderId, tableId: table.id, source: "QR", status: "AWAITING_WAITER_APPROVAL" },
+      data: { status: "CANCELLED" },
+    });
+    if (!changed.count)
+      return NextResponse.json({ error: "İstek artık geri çekilemez." }, { status: 409 });
+  } catch (error) {
+    console.error("QR order withdrawal failed:", error);
+    return NextResponse.json({ error: "İstek geri çekilemedi." }, { status: 500 });
   }
-  const changed = await prisma.order.updateMany({
-    where: { id: orderId, tableId: table.id, source: "QR", status: "AWAITING_WAITER_APPROVAL" },
-    data: { status: "CANCELLED" },
-  });
-  if (!changed.count)
-    return NextResponse.json({ error: "İstek artık geri çekilemez." }, { status: 409 });
   global.io
     ?.to("role:ADMIN")
     .to("role:WAITER")

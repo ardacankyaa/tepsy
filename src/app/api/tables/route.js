@@ -14,6 +14,12 @@ import { preferTableOrderItemNameSnapshots } from "@/lib/order-idempotency-serve
 import { normalizeTableInput, TableInputError } from "@/lib/table-input.cjs";
 import { itemAvailability } from "@/lib/item-payments.mjs";
 
+// Closed orders never block a table change; a busy table can have thousands of them.
+const OPEN_ORDERS = {
+  where: { status: { notIn: ["PAID", "CANCELLED"] } },
+  select: { status: true },
+};
+
 // Broadcasts reach every staff role; the table's QR token stays out of them.
 const tableEvent = (table) => ({ id: table.id, status: table.status });
 
@@ -171,7 +177,7 @@ export async function PUT(req) {
     const updatedTable = await prisma.$transaction(async (tx) => {
       const existingTable = await tx.table.findUnique({
         where: { id },
-        include: { orders: { select: { status: true } } },
+        include: { orders: OPEN_ORDERS },
       });
       if (!existingTable || existingTable.isArchived)
         throw new TableInputError("Masa bulunamadı.", 404);
@@ -226,7 +232,7 @@ export async function DELETE(req) {
     const result = await prisma.$transaction(async (tx) => {
       const table = await tx.table.findUnique({
         where: { id },
-        include: { orders: { select: { status: true } } },
+        include: { orders: OPEN_ORDERS },
       });
       if (!table || table.isArchived) return { status: 404, error: "Masa bulunamadı" };
       if (!canArchiveTable(table.orders))
