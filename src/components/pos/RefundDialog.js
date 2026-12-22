@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Workspace";
+import { staffErrorMessage } from "@/lib/staff-error-messages.mjs";
 import { createIdempotencyKey } from "@/lib/order-idempotency.mjs";
 export default function RefundDialog({ entry, lang, onClose, onSaved }) {
   const tr = lang === "tr";
@@ -43,7 +44,7 @@ export default function RefundDialog({ entry, lang, onClose, onSaved }) {
       if (!payload) {
         payload = {
           paymentId: entry.id,
-          amount,
+          amount: String(amount).trim().replace(",", "."),
           reason,
           idempotencyKey: createIdempotencyKey(),
           externallyConfirmed: confirmed,
@@ -67,7 +68,7 @@ export default function RefundDialog({ entry, lang, onClose, onSaved }) {
           sessionStorage.removeItem(key);
           setPending(null);
         }
-        throw new Error(data.error || "refund-failed");
+        throw new Error(staffErrorMessage(data, lang) || "");
       }
       sessionStorage.removeItem(key);
       onSaved(data);

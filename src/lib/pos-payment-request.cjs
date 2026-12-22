@@ -7,6 +7,7 @@ function createPaymentRequest({
   partialAmount,
   selectedItems,
   tipAmount,
+  expectedBalance,
 }) {
   const percent = Number(discountPercent ?? 0);
   if (
@@ -47,6 +48,9 @@ function createPaymentRequest({
     if (!/^\d+(?:\.\d{1,2})?$/.test(tip)) return null;
     payload.tipAmount = Number(tip).toFixed(2);
   }
+  // Only a full settlement depends on the balance shown on screen.
+  if (expectedBalance !== undefined && !payload.amountPaid && !payload.selectedItems)
+    payload.expectedBalance = Number(expectedBalance).toFixed(2);
   return payload;
 }
 

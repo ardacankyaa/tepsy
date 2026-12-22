@@ -26,6 +26,7 @@ export function parsePaymentRequest(body) {
     "manualCardConfirmed",
     "selectedItems",
     "tipAmount",
+    "expectedBalance",
   ]);
   if (Object.keys(body).some((key) => !supportedKeys.has(key))) {
     throw new PaymentRequestError(
@@ -118,6 +119,10 @@ export function parsePaymentRequest(body) {
       })
       .sort((a, b) => a.orderItemId.localeCompare(b.orderItemId));
   }
+  // The balance the cashier saw. It guards new payments only and stays out of the
+  // fingerprint, so a retry of a recorded payment is still recognized.
+  const expectedBalanceCents =
+    body.expectedBalance === undefined ? undefined : moneyToCents(body.expectedBalance);
   const requestFingerprint = createHash("sha256")
     .update(
       JSON.stringify({
@@ -143,6 +148,7 @@ export function parsePaymentRequest(body) {
     idempotencyKey,
     requestFingerprint,
     requestedAmountCents,
+    expectedBalanceCents,
     discountPercentBasisPoints,
     discountReason,
   };

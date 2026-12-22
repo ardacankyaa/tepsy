@@ -6,6 +6,9 @@ import soundEngine from "@/lib/sound.mjs";
 import ReceiptModal from "@/components/ReceiptModal";
 import { useApp } from "@/lib/AppContext";
 import { createPaymentRequest } from "@/lib/pos-payment-request.cjs";
+import { basisPointsToPercent, previewAccountDiscountCents } from "@/lib/finance.mjs";
+import { lockedAccountDiscount } from "@/lib/account-discount.mjs";
+import { staffErrorMessage } from "@/lib/staff-error-messages.mjs";
 import {
   clearOrderAttempt,
   isDefinitiveOrderRejection,
@@ -45,8 +48,9 @@ export default function PosPage() {
   const posOrderAttemptRef = useRef(null);
   const [cancelItemPending, setCancelItemPending] = useState(null);
 
-  const [discountPercent, setDiscountPercent] = useState(0);
-  const [discountReason, setDiscountReason] = useState("POS yüzde indirimi");
+  // The cashier's choice; a discount already recorded on the account replaces it below.
+  const [chosenDiscountPercent, setDiscountPercent] = useState(0);
+  const [chosenDiscountReason, setDiscountReason] = useState("POS yüzde indirimi");
   const [partialAmount, setPartialAmount] = useState("");
   const [selectedItems, setSelectedItems] = useState([]);
   const [tipAmount, setTipAmount] = useState("");
@@ -197,13 +201,14 @@ export default function PosPage() {
   }, [fetchTables, fetchShift]);
 
   const submitShift = async () => {
+    const countedCash = String(shiftCash).trim().replace(",", ".");
     setShiftBusy(true);
     setShiftError("");
     try {
       const method = currentShift ? "PATCH" : "POST";
       const body = currentShift
-        ? { shiftId: currentShift.id, closingCash: shiftCash }
-        : { openingCash: shiftCash };
+        ? { shiftId: currentShift.id, closingCash: countedCash }
+        : { openingCash: countedCash };
       const response = await fetch("/api/pos/shift", {
         method,
         headers: { "Content-Type": "application/json" },
@@ -213,7 +218,8 @@ export default function PosPage() {
       if (response.status === 409) await fetchShift();
       if (!response.ok)
         throw new Error(
-          payload.error || (lang === "en" ? "Shift could not be saved." : "Vardiya kaydedilemedi.")
+          staffErrorMessage(payload, lang) ||
+            (lang === "en" ? "Shift could not be saved." : "Vardiya kaydedilemedi.")
         );
       if (method === "PATCH") setClosedShiftSummary(payload);
       setShiftPanelOpen(false);
@@ -240,12 +246,10 @@ export default function PosPage() {
       setFloorCanvases((current) => ({ ...current, [canvas.section]: canvas }));
     };
     const handleBillRequested = () => {
-      fetchTables();
-      soundEngine.playBillRequested();
+      soundEngine.afterUpdate(() => soundEngine.playBillRequested(), fetchTables());
     };
     const handleNewOrder = () => {
-      fetchTables();
-      soundEngine.playNewOrder();
+      soundEngine.afterUpdate(() => soundEngine.playNewOrder(), fetchTables());
     };
 
     socket.on("connect", handleConnect);
@@ -259,6 +263,7 @@ export default function PosPage() {
     socket.on("payment:completed", handleTableUpdate);
     socket.on("floor-elements:update", handleTableUpdate);
     socket.on("floorplan:canvas_update", handleCanvasUpdate);
+    socket.on("menu:update", handleTableUpdate);
     // An already connected socket may have delivered shift or table events before
     // these listeners existed; catch up once instead of waiting for a reconnect.
     if (socket.connected) handleConnect();
@@ -274,11 +279,24 @@ export default function PosPage() {
       socket.off("payment:completed", handleTableUpdate);
       socket.off("floor-elements:update", handleTableUpdate);
       socket.off("floorplan:canvas_update", handleCanvasUpdate);
+      socket.off("menu:update", handleTableUpdate);
     };
   }, [socket, fetchTables, fetchShift]);
 
+  // A discount chosen for guests whose account closed must not reach the next guests.
+  const accountIsEmpty = !selectedTable?.orders?.length;
+  useEffect(() => {
+    if (accountIsEmpty) setDiscountPercent(0);
+  }, [accountIsEmpty]);
+
   const sections = Array.from(new Set(tables.map((table) => table.section).filter(Boolean)));
   const activeOrders = selectedTable?.orders || [];
+  // Read from the live table, so another till's first payment locks this screen as well.
+  const lockedDiscount = lockedAccountDiscount(activeOrders);
+  const discountPercent = lockedDiscount
+    ? Number(basisPointsToPercent(lockedDiscount.basisPoints))
+    : chosenDiscountPercent;
+  const discountReason = lockedDiscount?.reason || chosenDiscountReason;
   const allOrderItems = activeOrders.flatMap((order) => order.items || []);
   const accountOrderIds = activeOrders
     .map((order) => order.id)
@@ -314,22 +332,18 @@ export default function PosPage() {
   const existingDiscountCents = accountSummary
     ? Math.round(Number(accountSummary.discountAmount) * 100)
     : activeDiscountCents;
-  const requestedDiscountCents = Math.round((grossCents * discountPercent) / 100);
+  const requestedDiscountCents = previewAccountDiscountCents(activeOrders, discountPercent || 0);
   const rawSubtotal = grossCents / 100;
-  const finalTotalAmount = Math.max(
-    0,
-    (grossCents - Math.max(existingDiscountCents, requestedDiscountCents) - paidCents) / 100
-  );
+  const appliedDiscountCents = Math.max(existingDiscountCents, requestedDiscountCents);
+  const finalTotalAmount = Math.max(0, (grossCents - appliedDiscountCents - paidCents) / 100);
 
   const selectTable = (table) => {
     setSelectedTable(table);
     setSelectedItems([]);
     tipEditedRef.current = false;
     setTipAmount("");
-    setDiscountPercent(Number(table.orders?.[0]?.discountPercent || 0));
-    setDiscountReason(
-      table.orders?.[0]?.discountReason || (lang === "en" ? "POS discount" : "POS yüzde indirimi")
-    );
+    setDiscountPercent(0);
+    setDiscountReason(lang === "en" ? "POS discount" : "POS yüzde indirimi");
     setPartialAmount("");
     setMobilePane("account");
     setPaymentError("");
@@ -374,7 +388,7 @@ export default function PosPage() {
             const transfer = await transferResponse.json().catch(() => ({}));
             if (!transferResponse.ok || transfer.accepted !== true)
               throw new Error(
-                transfer.error ||
+                staffErrorMessage(transfer, lang) ||
                   (lang === "en"
                     ? "The bill could not be sent to the terminal."
                     : "Adisyon POS cihazına aktarılamadı.")
@@ -387,13 +401,12 @@ export default function PosPage() {
       if (!response.ok) {
         const result = await response.json().catch(() => null);
         throw new Error(
-          result?.error ||
+          staffErrorMessage(result, lang) ||
             (lang === "en" ? "Payment could not be recorded." : "Ödeme kaydedilemedi.")
         );
       }
 
       const settled = await response.json();
-      soundEngine.playCash();
       const receipt = settled.receipt || {
         id: settled.payments?.[0]?.id || paymentPayload.idempotencyKey,
         kind: "PAYMENT",
@@ -414,6 +427,7 @@ export default function PosPage() {
       };
       setReceiptData(receipt);
       setShowReceipt(true);
+      soundEngine.afterUpdate(() => soundEngine.playCash());
       paymentAttemptRef.current = null;
       setPartialAmount("");
       setSelectedItems([]);
@@ -463,8 +477,9 @@ export default function PosPage() {
     const attemptFingerprint = [
       tableToPay.id,
       paymentMethod,
-      discountPercent,
-      discountReason,
+      // Same discount, same attempt: "10.0" typed here and 10 read from the account.
+      Number(discountPercent) || 0,
+      Number(discountPercent) ? String(discountReason).trim() : "",
       partialAmount,
       JSON.stringify(selectedItems),
       tipAmount,
@@ -484,6 +499,7 @@ export default function PosPage() {
       selectedItems,
       tipAmount,
       idempotencyKey: paymentAttemptRef.current.key,
+      expectedBalance: finalTotalAmount,
     });
     if (!payload) {
       setPaymentError(
@@ -529,7 +545,7 @@ export default function PosPage() {
           setPosOrderAttempt(null);
         }
         throw new Error(
-          result?.error ||
+          staffErrorMessage(result, lang) ||
             (lang === "en"
               ? "Item could not be added to the account."
               : "Ürün adisyona eklenemedi.")
@@ -620,7 +636,8 @@ export default function PosPage() {
       if (!response.ok) {
         const result = await response.json().catch(() => null);
         throw new Error(
-          result?.error || (lang === "en" ? "Item could not be removed." : "Ürün kaldırılamadı.")
+          staffErrorMessage(result, lang) ||
+            (lang === "en" ? "Item could not be removed." : "Ürün kaldırılamadı.")
         );
       }
       await fetchTables();
@@ -647,6 +664,15 @@ export default function PosPage() {
       orderId: activeOrders[0]?.id || "TX",
       items: allOrderItems,
       totalAmount: finalTotalAmount,
+      ...(appliedDiscountCents > 0 || paidCents > 0
+        ? {
+            grossTotal: grossCents / 100,
+            discountAmount: appliedDiscountCents / 100,
+            netTotal: (grossCents - appliedDiscountCents) / 100,
+            amountPaid: paidCents / 100,
+            remainingBalance: finalTotalAmount,
+          }
+        : {}),
       paymentMethod: "CASH",
       timestamp: new Date(),
     });
@@ -841,6 +867,8 @@ export default function PosPage() {
             rawSubtotal,
             discountPercent,
             discountReason,
+            discountLocked: Boolean(lockedDiscount),
+            discountAmount: appliedDiscountCents / 100,
             partialAmount,
             selectedItems,
             tipAmount,

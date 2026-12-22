@@ -28,6 +28,16 @@ class SoundEngine {
     return this.ctx;
   }
 
+  // Ses aygıtını açmak yavaş olabilir ve sayfayı bekletir; önce sonuç ekrana gelsin.
+  // Ekran yenilemesi (update) gecikirse uyarı en fazla bir saniye bekler.
+  afterUpdate(play, update) {
+    const settled = Promise.resolve(update).catch(() => {});
+    const limit = new Promise((resolve) => setTimeout(resolve, update ? 1000 : 0));
+    return Promise.race([settled, limit]).then(() => {
+      setTimeout(play, 100);
+    });
+  }
+
   // Kısa, zarif ton üretici
   playTone(freq, type = "sine", duration = 0.15, gainVal = 0.1) {
     try {

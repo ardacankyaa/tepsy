@@ -84,3 +84,19 @@ test("custom discount reason is sent with the payment and cannot be blank", () =
     null
   );
 });
+
+test("only a full settlement carries the balance shown to the cashier", () => {
+  const input = {
+    tableId: "t1",
+    paymentMethod: "CASH",
+    idempotencyKey: "attempt-9",
+    expectedBalance: 94.75,
+  };
+  assert.equal(createPaymentRequest(input).expectedBalance, "94.75");
+  assert.equal(createPaymentRequest({ ...input, partialAmount: "10" }).expectedBalance, undefined);
+  assert.equal(
+    createPaymentRequest({ ...input, selectedItems: [{ orderItemId: "i", quantity: 1 }] })
+      .expectedBalance,
+    undefined
+  );
+});

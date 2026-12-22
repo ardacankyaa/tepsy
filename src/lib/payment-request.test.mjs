@@ -70,3 +70,12 @@ test("discount requires a bounded string reason and request changes affect finge
     parsePaymentRequest({ ...fullPayment, paymentMethod: "CREDIT_CARD" }).requestFingerprint
   );
 });
+
+test("the expected balance is validated but does not change the replay fingerprint", () => {
+  const plain = parsePaymentRequest(fullPayment);
+  const guarded = parsePaymentRequest({ ...fullPayment, expectedBalance: "42.50" });
+  assert.equal(plain.expectedBalanceCents, undefined);
+  assert.equal(guarded.expectedBalanceCents, 4250);
+  assert.equal(guarded.requestFingerprint, plain.requestFingerprint);
+  assert.throws(() => parsePaymentRequest({ ...fullPayment, expectedBalance: "42.505" }));
+});

@@ -1,16 +1,16 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
+import { announceClosedBillRequests, closeBillRequests } from "@/lib/bill-requests.mjs";
 import { readRequestJson } from "@/lib/request-json.mjs";
 import prisma from "@/lib/db";
+import { prepareDiscounts } from "@/lib/account-discount.mjs";
 import { recordAudit } from "@/lib/audit.mjs";
 import {
-  allocateDiscountAcrossOrders,
   basisPointsToPercent,
   centsToMoney,
   computeOrderBalance,
   discountPercentToBasisPoints,
-  discountToCents,
   FinanceError,
   moneyToCents,
   planPayment,
@@ -149,42 +149,37 @@ async function buildPaymentResponse(client, { payments, orderIds, targetTableId 
   };
 }
 
-function prepareDiscounts(orders, parsed) {
-  const percent = parsed.discountPercentBasisPoints;
-  if (percent === 0) return [];
-
-  const hasRecordedPaymentsOrDiscount = orders.some(
-    (order) => (order.payments || []).length > 0 || moneyToCents(order.discountAmount ?? "0") > 0
+// Refuses a full settlement when the account no longer matches the cashier's screen,
+// for example because a waiter added an order after it loaded.
+async function assertExpectedBalance(client, parsed) {
+  if (parsed.expectedBalanceCents === undefined) return;
+  const orders = await client.order.findMany({
+    where: {
+      ...(parsed.orderId ? { id: parsed.orderId } : { tableId: parsed.tableId }),
+      status: { in: PAYABLE_ORDER_STATUSES },
+    },
+    include: { payments: true },
+  });
+  if (orders.length === 0) return;
+  const discounts = new Map(
+    prepareDiscounts(orders, parsed).map((entry) => [entry.orderId, entry.discountCents])
   );
-  if (hasRecordedPaymentsOrDiscount) {
-    const matchesExistingDiscount = orders.every((order) => {
-      const existingPercent = discountPercentToBasisPoints(order.discountPercent ?? "0");
-      const existingReason = String(order.discountReason || "").trim() || null;
-      return existingPercent === percent && existingReason === parsed.discountReason;
-    });
-    if (!matchesExistingDiscount) {
-      throw new PaymentRequestError(
-        409,
-        "discount-locked",
-        "İlk tahsilattan sonra indirim değiştirilemez."
-      );
-    }
-    return [];
-  }
-
-  const grossTotalCents = sumCents(
-    orders.map((order) => moneyToCents(order.totalPrice)),
-    "Gross total"
+  const { remainingCents } = summarizeOrders(
+    orders.map((order) =>
+      discounts.has(order.id)
+        ? { ...order, discountAmount: centsToMoney(discounts.get(order.id)) }
+        : order
+    )
   );
-  const discountTotalCents = discountToCents(grossTotalCents, basisPointsToPercent(percent));
-  return allocateDiscountAcrossOrders(orders, discountTotalCents).map((allocation) => ({
-    ...allocation,
-    discountPercent: basisPointsToPercent(percent),
-    discountReason: parsed.discountReason,
-  }));
+  if (remainingCents !== parsed.expectedBalanceCents)
+    throw new PaymentRequestError(
+      409,
+      "balance-changed",
+      "Hesap bu ekran açıldıktan sonra değişti; tahsilat kaydedilmedi. Yenilenen tutarı kontrol edip yeniden deneyin."
+    );
 }
 
-async function createPayments(client, parsed) {
+async function createPayments(client, parsed, closedBillRequests) {
   const cashShift = requireOpenCashShift(
     await client.cashShift.findUnique({
       where: { activeKey: "ACTIVE" },
@@ -351,6 +346,7 @@ async function createPayments(client, parsed) {
         where: { id: selectedTableId },
         data: { status: "AVAILABLE" },
       });
+      closedBillRequests.push(...(await closeBillRequests(client, selectedTableId)));
     }
   }
 
@@ -409,8 +405,10 @@ export async function POST(request) {
     }
     parsed = parsePaymentRequest(body);
 
+    const closedBillRequests = [];
     const result = await prisma.$transaction((tx) =>
       executeIdempotentPayment(tx, parsed, async (client) => {
+        await assertExpectedBalance(client, parsed);
         const config = parsed.paymentMethod === "CREDIT_CARD" ? await readDeviceConfig() : null;
         if (
           (parsed.selectedItems || parsed.tipCents) &&
@@ -434,7 +432,7 @@ export async function POST(request) {
             config.paymentTerminal,
             transferStorePath(getDeviceConfigPath())
           );
-        const response = await createPayments(client, parsed);
+        const response = await createPayments(client, parsed, closedBillRequests);
         const restaurant = await client.restaurantConfig.findFirst({
           select: { restaurantName: true, currency: true },
         });
@@ -443,12 +441,18 @@ export async function POST(request) {
           restaurant,
           cardVerification,
         });
+        // The account's own discount applies even if the request did not repeat it.
+        const discounted = response.orders.find((order) => Number(order.discountPercent) > 0);
         await recordAudit(client, request, "PAYMENT_RECORDED", receipt.id, {
           amount: receipt.amountPaid,
           currency: receipt.currency,
           method: parsed.paymentMethod,
-          discountReason: parsed.discountReason,
-          discountPercent: basisPointsToPercent(parsed.discountPercentBasisPoints),
+          discountReason: discounted?.discountReason ?? parsed.discountReason,
+          discountPercent: basisPointsToPercent(
+            discounted
+              ? discountPercentToBasisPoints(discounted.discountPercent)
+              : parsed.discountPercentBasisPoints
+          ),
         });
         return { ...response, cardVerification, receipt };
       })
@@ -462,7 +466,9 @@ export async function POST(request) {
       global.io.emit("payment:completed", {
         tableId,
         orderIds: result.response.orders.map((order) => order.id),
+        paidOrderIds: result.response.paidOrders.map((order) => order.id),
       });
+      announceClosedBillRequests(global.io, closedBillRequests);
       if (result.response.table) {
         global.io.emit("table:update", {
           id: result.response.table.id,

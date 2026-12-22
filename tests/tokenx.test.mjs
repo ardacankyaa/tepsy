@@ -88,6 +88,34 @@ test("TokenX computes the same rounded whole-account discount as checkout", () =
   });
 });
 
+test("TokenX sends the amount checkout will record when an order joins a discounted bill", () => {
+  const account = (body) => {
+    const input = fixture();
+    const [first] = input.orders;
+    input.orders = [
+      { ...first, discountPercent: "10", discountAmount: "3.75", discountReason: "Kampanya" },
+      { ...first, id: "order-2" },
+    ];
+    input.parsed = parsePaymentRequest({
+      tableId: "table-1",
+      paymentMethod: "CREDIT_CARD",
+      idempotencyKey: "joined-discount",
+      ...body,
+    });
+    return input;
+  };
+  for (const body of [{ discountPercent: "10", discountReason: "Kampanya" }, {}]) {
+    const built = buildTokenXBasket(account(body));
+    assert.equal(built.totalCents, 6750);
+    assert.equal(built.basket.adjust.value, 750);
+    assert.equal(built.basket.adjust.description, "Kampanya");
+  }
+  assert.throws(
+    () => buildTokenXBasket(account({ discountPercent: "20", discountReason: "Kampanya" })),
+    (error) => error.code === "discount-locked"
+  );
+});
+
 test("TokenX refuses unknown tax mappings, mismatched fiscal terminal, foreign currency, partial payments and inconsistent totals", () => {
   const variants = [
     (v) => {

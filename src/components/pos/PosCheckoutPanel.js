@@ -28,6 +28,8 @@ export default function PosCheckoutPanel({ checkout, actions, formatPrice, t }) 
     rawSubtotal,
     discountPercent,
     discountReason,
+    discountLocked,
+    discountAmount,
     partialAmount,
     selectedItems,
     tipAmount,
@@ -117,10 +119,6 @@ export default function PosCheckoutPanel({ checkout, actions, formatPrice, t }) 
         };
 
   const grossAmount = Number(rawSubtotal) || 0;
-  const activeDiscount = activeOrders.reduce(
-    (sum, order) => sum + (Number(order.discountAmount) || 0),
-    0
-  );
   const activePaidAmount = activeOrders.reduce(
     (sum, order) =>
       sum +
@@ -130,13 +128,7 @@ export default function PosCheckoutPanel({ checkout, actions, formatPrice, t }) 
       ),
     0
   );
-  const existingDiscount = account ? Number(account.discountAmount) : activeDiscount;
   const paidAmount = account ? Number(account.totalPaid) : activePaidAmount;
-  const discountLocked = paidAmount > 0;
-  const discountAmount = Math.max(
-    existingDiscount,
-    Math.round(grossAmount * (Number(discountPercent) || 0)) / 100
-  );
 
   return (
     <section className="pos-checkout-panel" aria-labelledby="pos-checkout-title">

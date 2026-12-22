@@ -10,6 +10,7 @@ import qrPolicy from "../src/lib/qr-policy.cjs";
 import { assertCardPaymentAllowed } from "../src/lib/card-payment-policy.mjs";
 import { readRequestJson } from "../src/lib/request-json.mjs";
 import { planItemPayment } from "../src/lib/item-payments.mjs";
+import { prepareDiscounts } from "../src/lib/account-discount.mjs";
 
 const NextResponse = { json: (body, options = {}) => ({ body, status: options.status || 200 }) };
 
@@ -134,6 +135,7 @@ function staffPaymentRoute(orders, refunds = []) {
   };
   const dependencies = {
     ...finance,
+    prepareDiscounts,
     ...paymentRequest,
     ...shifts,
     ...idempotency,

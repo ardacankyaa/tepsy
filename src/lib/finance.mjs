@@ -213,6 +213,44 @@ export function allocateDiscountAcrossOrders(orders, discountCents) {
   }));
 }
 
+// Discount shares for the orders that have no discount or payment yet. Orders already
+// settled under the discount keep their share; later orders receive the rest of the
+// account's discount, so one bill always carries one rate.
+export function allocateAccountDiscount(orders, discountPercent) {
+  const open = orders.filter(
+    (order) => !(order.payments || []).length && moneyToCents(order.discountAmount ?? "0") === 0
+  );
+  if (open.length === 0) return [];
+  const total = (rows, amount) =>
+    rows.reduce((sum, row) => safeCents(sum + amount(row), "Discount total"), 0);
+  const gross = (order) => moneyToCents(order.totalPrice);
+  // An order already paid without a discount keeps its full price, so its share must not
+  // move to the new orders.
+  const sharing = orders.filter(
+    (order) => !(order.payments || []).length || moneyToCents(order.discountAmount ?? "0") > 0
+  );
+  const target = discountToCents(total(sharing, gross), discountPercent);
+  const recorded = total(sharing, (order) => moneyToCents(order.discountAmount ?? "0"));
+  const share = Math.min(total(open, gross), Math.max(0, target - recorded));
+  return allocateDiscountAcrossOrders(open, share);
+}
+
+// Checkout preview with the server's shares and rounding; unfinished input adds nothing.
+export function previewAccountDiscountCents(orders, discountPercent) {
+  const recorded = orders.reduce(
+    (sum, order) => sum + moneyToCents(order.discountAmount ?? "0"),
+    0
+  );
+  try {
+    return allocateAccountDiscount(orders, discountPercent).reduce(
+      (sum, share) => sum + share.discountCents,
+      recorded
+    );
+  } catch {
+    return recorded;
+  }
+}
+
 export function computeOrderBalance(order) {
   const grossCents = moneyToCents(order?.totalPrice);
   const discountCents = moneyToCents(order?.discountAmount ?? "0");

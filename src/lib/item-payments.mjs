@@ -2,7 +2,7 @@ import {
   moneyToCents,
   centsToMoney,
   computeOrderBalance,
-  allocateDiscountAcrossOrders,
+  allocateAccountDiscount,
 } from "./finance.mjs";
 import { PaymentRequestError } from "./payment-errors.mjs";
 
@@ -12,17 +12,15 @@ const PAYABLE_ORDER_STATUSES = new Set(["PENDING", "PREPARING", "READY", "DELIVE
 export function previewItemPaymentAmount(orders, selections, discountPercent = 0) {
   if (!selections.length) return null;
   try {
-    const gross = orders.reduce((sum, order) => sum + moneyToCents(order.totalPrice), 0);
-    const discount = Math.round((gross * Number(discountPercent || 0)) / 100);
-    const allocated = allocateDiscountAcrossOrders(orders, discount);
-    const locked = orders.some(
-      (order) => (order.payments || []).length > 0 || Number(order.discountAmount || 0) > 0
+    const allocated = new Map(
+      allocateAccountDiscount(orders, discountPercent || 0).map((part) => [
+        part.orderId,
+        centsToMoney(part.discountCents),
+      ])
     );
     const previewOrders = orders.map((order) => ({
       ...order,
-      discountAmount: locked
-        ? Number(order.discountAmount || 0)
-        : (allocated.find((part) => part.orderId === order.id)?.discountCents || 0) / 100,
+      discountAmount: allocated.get(order.id) ?? order.discountAmount ?? "0",
     }));
     return (
       planItemPayment(previewOrders, selections).allocations.reduce(

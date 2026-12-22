@@ -159,3 +159,25 @@ test("closed and QR-pending orders cannot receive payment allocations", () => {
     );
   }
 });
+
+test("checkout discount preview matches server rounding and tolerates unfinished input", () => {
+  // 1.005 is not exact in binary floating point; the server rounds half a kuruş up.
+  const preview = (total, percent) =>
+    finance.previewAccountDiscountCents([{ id: "a", totalPrice: total }], percent);
+  assert.equal(preview("10.05", "10"), finance.discountToCents(1005, "10"));
+  assert.equal(preview("82.50", 12.5), finance.discountToCents(8250, "12.5"));
+  for (const unfinished of ["", "abc", "101", "-5", undefined])
+    assert.equal(preview("50.00", unfinished), 0);
+});
+
+test("checkout discount preview keeps the recorded discount and adds the share of new orders", () => {
+  const orders = [
+    { id: "a", totalPrice: 100, discountAmount: 10, payments: [{ amountPaid: 40 }] },
+    { id: "b", totalPrice: 50, discountAmount: 0, payments: [] },
+  ];
+  assert.equal(finance.previewAccountDiscountCents(orders, 10), 1500);
+  assert.equal(finance.previewAccountDiscountCents(orders, ""), 1000);
+  // An order already paid at full price adds nothing to the discount.
+  orders.push({ id: "c", totalPrice: 200, discountAmount: 0, payments: [{ amountPaid: 5 }] });
+  assert.equal(finance.previewAccountDiscountCents(orders, 10), 1500);
+});

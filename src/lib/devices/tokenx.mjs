@@ -1,12 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-  moneyToCents,
-  centsToMoney,
-  computeOrderBalance,
-  discountToCents,
-  basisPointsToPercent,
-  discountPercentToBasisPoints,
-} from "../finance.mjs";
+import { prepareDiscounts } from "../account-discount.mjs";
+import { moneyToCents, centsToMoney, computeOrderBalance } from "../finance.mjs";
 import { PaymentRequestError } from "../payment-request.mjs";
 
 const OPEN = new Set(["PENDING", "PREPARING", "READY", "DELIVERED"]);
@@ -90,24 +84,8 @@ export function buildTokenXBasket({ basketID, orders, restaurant, parsed, termin
       "terminal-item-count",
       "Bir adisyonda 1 ile 250 arasında ürün kalemi olmalıdır."
     );
-  if (parsed.discountPercentBasisPoints > 0) {
-    if (discount > 0) {
-      if (
-        orders.some(
-          (order) =>
-            discountPercentToBasisPoints(order.discountPercent || "0") !==
-              parsed.discountPercentBasisPoints ||
-            (String(order.discountReason || "").trim() || null) !== parsed.discountReason
-        )
-      )
-        throw transferError(
-          "discount-locked",
-          "Adisyonun mevcut indirimi ile seçilen indirim eşleşmiyor."
-        );
-    } else {
-      discount = discountToCents(gross, basisPointsToPercent(parsed.discountPercentBasisPoints));
-    }
-  }
+  // The terminal must show the amount that checkout will record.
+  for (const share of prepareDiscounts(orders, parsed)) discount += share.discountCents;
   const totalCents = gross - discount;
   if (
     totalCents <= 0 ||

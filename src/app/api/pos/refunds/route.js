@@ -29,7 +29,10 @@ export async function POST(request) {
         { status: error.status }
       );
     if (error instanceof FinanceError || error instanceof SyntaxError)
-      return NextResponse.json({ error: "İade tutarı veya isteği geçersiz." }, { status: 400 });
+      return NextResponse.json(
+        { error: "İade tutarı veya isteği geçersiz.", code: error.code || "invalid-refund" },
+        { status: 400 }
+      );
     if (["P2002", "P2034", "P2028"].includes(error.code))
       return NextResponse.json(
         { error: "İade kaydı doğrulanamadı; aynı isteği yeniden deneyin." },
