@@ -9,11 +9,42 @@
 
 Yerel ağda çalışan restoran yönetimi: **masalar → siparişler → mutfak → ödeme**.
 
-Tek bir Node.js sunucusu ve tek bir SQLite veritabanı. Personel aynı ağdaki tarayıcılardan çalışır, müşteriler masadaki QR kodu okutarak sipariş verir. Bulut hizmeti, abonelik ya da internet bağlantısı gerekmez. Arayüz Türkçe ve İngilizce, açık ve koyu temalıdır.
+TEPSY iki soruyla başladı: Hesabı bölüştürmek neden bazen bu kadar uzun sürüyor? Verilen bir sipariş neden unutuluyor? TEPSY salonu, mutfağı ve kasayı tek bir akışta toplar; herkes aynı masayı görür.
 
 | Personel kat planı ve masa hesabı                                                 | Müşteri QR menüsü                                     |
 | --------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | ![Masa durumları ve sipariş ile kat planı](docs/assets/screenshots/workspace.png) | ![Mobil QR menü](docs/assets/screenshots/qr-menu.png) |
+
+## Bir sipariş nasıl ilerler
+
+```mermaid
+flowchart TB
+  qr([QR siparişi]) --> onay[Garson onaylar]
+  onay --> mutfak[Mutfak]
+  personel([Garson siparişi]) --> mutfak
+  mutfak --> servis[Servis]
+  servis --> odeme[Ödeme]
+  odeme -.-> iade[İade kaydı]
+```
+
+## Üç karar
+
+1. **QR siparişi garsonu bekler.** Müşterinin telefonundan gelen sipariş, garson onaylamadan mutfağa düşmez. Böylece yanlışlıkla gönderilen sipariş pişirilmez.
+2. **Hesap değiştiyse kasa durur.** Kasiyer hesabın tamamını alırken garson yeni sipariş eklerse TEPSY ödemeyi kaydetmez, tutarı yeniler ve nedenini söyler.
+3. **İade, ödemeyi silmez.** Gerekçesiyle birlikte ayrı bir kayıt olarak tutulur ve yalnızca yönetici girebilir.
+
+## Sınırlar
+
+- Henüz çalışan bir restoranda denenmedi.
+- Kart ödemeleri ve iadeler yalnızca kaydedilir. TEPSY banka işlemi başlatmaz veya onaylamaz.
+- Hesabı [TokenX](docs/TOKENX-INTEGRATION.md) ile kart cihazına gönderme özelliği, fiziksel cihazda ve canlı sağlayıcı hesabında denenmedi.
+- Çıktılar mali fiş değildir ve yazar kasanın yerine geçmez.
+
+## Nasıl geliştirildi
+
+İhtiyaçları ve uygulamanın nasıl çalışacağını ben belirledim. TEPSY'yi başta Codex olmak üzere yapay zekâ destekli kodlama araçlarıyla geliştirdim, çıkan sonuçları değerlendirip eksik kalan yerleri yeniden yaptırdım.
+
+Tek bir Node.js sunucusu ve tek bir SQLite veritabanı. Personel aynı ağdaki tarayıcılardan çalışır, müşteriler masadaki QR kodu okutarak sipariş verir. Bulut hizmeti, abonelik ya da internet bağlantısı gerekmez. Arayüz Türkçe ve İngilizce, açık ve koyu temalıdır.
 
 ## Hızlı başlangıç
 
@@ -42,8 +73,6 @@ Giriş ekranında **Şifremi unuttum** ve **Yeni restoran oluştur** seçenekler
 | İşletme | Kasa vardiyaları, raporlar, işlem geçmişi, tam kurtarma yedekleri |
 | Menü    | Ürün fotoğrafları, işletme logosu, para birimi ayarı              |
 | Erişim  | Sahip/personel rolleri, hatırlanan cihazlar, oturum yönetimi      |
-
-Kart ödemeleri ve iadeler kayıt amaçlıdır; TEPSY banka işlemi başlatmaz veya onaylamaz.
 
 ## Teknoloji
 

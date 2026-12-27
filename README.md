@@ -9,11 +9,50 @@
 
 Local restaurant management: **tables → orders → kitchen → checkout**.
 
-One Node.js server, one SQLite database. Staff use browsers on the local network; customers scan table QR codes. Turkish/English, light/dark themes, responsive layouts.
+TEPSY started with two questions: why does splitting a bill sometimes take so long, and why does an
+order get forgotten? It puts the floor, the kitchen and checkout on one shared flow, so everyone sees
+the same table.
 
 | Staff floor plan and table account                                               | Customer QR menu                                       |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | ![Floor plan with table status and order](docs/assets/screenshots/workspace.png) | ![Mobile QR menu](docs/assets/screenshots/qr-menu.png) |
+
+## How an Order Moves
+
+```mermaid
+flowchart TB
+  qr([QR order]) --> approval[Waiter approves]
+  approval --> kitchen[Kitchen]
+  staff([Waiter order]) --> kitchen
+  kitchen --> served[Served]
+  served --> payment[Payment]
+  payment -.-> refund[Refund record]
+```
+
+## Three Decisions
+
+1. **A QR order waits for a waiter.** Nothing sent from a guest's phone reaches the kitchen until a
+   waiter approves it, so an order sent by mistake is not cooked.
+2. **Checkout stops if the bill has changed.** If a waiter adds an order while the cashier is taking
+   a full payment, TEPSY records nothing, refreshes the amount and explains why.
+3. **A refund never erases a payment.** It is a separate record with a reason, and only the
+   administrator can enter it.
+
+## Limits
+
+- It has not been tried in a working restaurant yet.
+- Card payments and refunds are only recorded. TEPSY does not approve or start bank transactions.
+- Sending a bill to a card terminal through [TokenX](docs/TOKENX-INTEGRATION.md) has not been tested
+  on a physical device or a live provider account.
+- Printouts are not fiscal receipts and do not replace an authorised cash register.
+
+## How It Was Built
+
+I defined the needs and how the app should work, built TEPSY with AI coding tools (mainly Codex),
+reviewed the results and redirected the work where they fell short.
+
+One Node.js server, one SQLite database. Staff use browsers on the local network; customers scan
+table QR codes. Turkish/English, light/dark themes, responsive layouts.
 
 ## Quick Start
 
