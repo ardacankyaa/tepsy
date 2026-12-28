@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.4 — December 2026
 
 Checkout
 
